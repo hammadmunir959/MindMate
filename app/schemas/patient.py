@@ -61,9 +61,6 @@ class AssessmentSessionBase(BaseModel):
     treatment_plan: Optional[dict | str] = None
     recommended_specialists: Optional[dict] = None
 
-class AssessmentSessionCreate(AssessmentSessionBase):
-    patient_id: UUID
-
 class AssessmentSessionResponse(AssessmentSessionBase):
     id: UUID
     patient_id: UUID

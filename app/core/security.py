@@ -1,9 +1,8 @@
-import os
 import secrets
 import string
 import bcrypt
 from datetime import datetime, timedelta, timezone
-from jose import jwt, JWTError
+from jose import jwt
 from typing import Any, Union
 from .config import settings
 

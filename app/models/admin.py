@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, Enum
+from sqlalchemy import Column, String, Boolean, Enum
 from .base import Base, BaseModel
 from .enums import AdminRoleEnum, AccountStatusEnum, USERTYPE
 

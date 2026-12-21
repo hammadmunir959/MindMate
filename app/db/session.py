@@ -1,6 +1,5 @@
 import logging
 from typing import Generator
-from contextlib import contextmanager
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.exc import SQLAlchemyError
@@ -34,19 +33,6 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     except SQLAlchemyError as e:
         logger.error(f"Database session error: {e}")
-        db.rollback()
-        raise
-    finally:
-        db.close()
-
-@contextmanager
-def get_sync_db_session() -> Generator[Session, None, None]:
-    """Context manager to get synchronous database session."""
-    db = SessionLocal()
-    try:
-        yield db
-    except SQLAlchemyError as e:
-        logger.error(f"Database sync session error: {e}")
         db.rollback()
         raise
     finally:

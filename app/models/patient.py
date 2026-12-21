@@ -1,7 +1,7 @@
-from sqlalchemy import Column, Integer, String, Date, DateTime, Boolean, Enum, ForeignKey, JSON
+from sqlalchemy import Column, String, Date, DateTime, Boolean, Enum, ForeignKey, JSON
 from sqlalchemy.orm import relationship
 from .base import Base, BaseModel
-from .enums import USERTYPE, GenderEnum, LanguageEnum, AccountStatusEnum
+from .enums import USERTYPE, GenderEnum, AccountStatusEnum
 
 class Patient(Base, BaseModel):
     """Core patient model including authentication"""

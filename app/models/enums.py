@@ -39,22 +39,6 @@ class LanguageEnum(str, enum.Enum):
     SINDHI = "sindhi"
     PASHTO = "pashto"
 
-class PaymentMethodEnum(str, enum.Enum):
-    """Payment method preferences"""
-    CASH = "cash"
-    BANK_TRANSFER = "bank_transfer"
-    JAZZCASH = "jazzcash"
-    EASYPAISA = "easypaisa"
-    CARD = "card"
-    INSURANCE = "insurance"
-
-class UrgencyLevelEnum(str, enum.Enum):
-    """Appointment urgency levels"""
-    EMERGENCY = "emergency"
-    URGENT = "urgent"
-    STANDARD = "standard"
-    FLEXIBLE = "flexible"
-
 class SpecialistTypeEnum(str, enum.Enum):
     """Mental health specialist types"""
     PSYCHIATRIST = "psychiatrist"
@@ -77,37 +61,6 @@ class ApprovalStatusEnum(str, enum.Enum):
     REJECTED = "rejected"
     SUSPENDED = "suspended"
     UNDER_REVIEW = "under_review"
-
-class EmailVerificationStatusEnum(str, enum.Enum):
-    """Email verification status"""
-    PENDING = "pending"
-    VERIFIED = "verified"
-    FAILED = "failed"
-    EXPIRED = "expired"
-
-class DocumentTypeEnum(str, enum.Enum):
-    """Document types for approval"""
-    DEGREE = "degree"
-    LICENSE = "license"
-    CERTIFICATION = "certification"
-    IDENTITY_CARD = "identity_card"
-    EXPERIENCE_LETTER = "experience_letter"
-    OTHER = "other"
-
-class TherapyMethodEnum(str, enum.Enum):
-    """Therapy methods and approaches (Unified)"""
-    CBT = "cbt"
-    DBT = "dbt"
-    ACT = "act"
-    PSYCHOANALYSIS = "psychoanalysis"
-    EMDR = "emdr"
-    HUMANISTIC = "humanistic"
-    FAMILY_THERAPY = "family_therapy"
-    GROUP_THERAPY = "group_therapy"
-    MINDFULNESS = "mindfulness"
-    PSYCHODYNAMIC = "psychodynamic"
-    SOLUTION_FOCUSED = "solution_focused"
-    NARRATIVE_THERAPY = "narrative_therapy"
 
 class ForumCategoryEnum(str, enum.Enum):
     """Core categories for the community forum"""
