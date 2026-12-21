@@ -1,7 +1,5 @@
-from typing import TypedDict, Annotated, Literal, Optional, List
+from typing import TypedDict, Literal, Optional
 from uuid import UUID
-from langgraph.graph.message import add_messages
-from langchain_core.messages import BaseMessage
 from pydantic import BaseModel, Field
 
 # ---------------------------------------------------------------------------
@@ -40,42 +38,6 @@ class SupervisorDecision(TypedDict):
     escalation: Optional[EscalationFlag]
     confidence: float  # 0.0 – 1.0
     stay_in_module: bool
-
-
-class PIAState(TypedDict):
-    messages: Annotated[list[BaseMessage], add_messages]
-    turn_count: int
-    active_module: str
-    system_prompt: str
-    patient_context: dict
-    supervisor_decision: Optional[SupervisorDecision]
-    modules_visited: list[str]
-    scid_criteria: list[SCIDCriterion]
-    symptoms: list[Symptom]
-    escalation: Optional[EscalationFlag]
-    is_interview_complete: bool
-    interview_summary: Optional[str]
-    clinical_report: Optional[str]
-    diagnoser_results: Optional[dict] = None
-    treatment_plan: Optional[str] = None
-    recommended_specialists: Optional[list] = None
-
-
-class DAState(TypedDict):
-    """State for the Diagnoser Agent (DA) execution."""
-    patient_id: Optional[int]
-    patient_context: dict
-    symptoms: list[Symptom]
-    clinical_report: str
-    interview_summary: str
-    
-    # Internal Node Outputs
-    diagnosis: Optional["DiagnosisOutput"]
-    treatment_plan: Optional[str]
-    specialists: Optional[list[dict]]
-    
-    # Orchestration
-    errors: list[str]
 
 
 # ---------------------------------------------------------------------------
@@ -143,9 +105,5 @@ class SpecialistMatch(BaseModel):
 # ---------------------------------------------------------------------------
 
 class ChatRequest(BaseModel):
-    message: str
+    message: str = Field(..., min_length=1, max_length=4000)
     session_id: Optional[str] = None  # If None, a new session is created
-
-class SessionResponse(BaseModel):
-    session_id: str
-    patient_id: UUID

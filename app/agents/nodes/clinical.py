@@ -1,0 +1,130 @@
+"""Clinical output (DA) graph nodes: report, diagnosis, treatment plan, specialist matching."""
+
+import json
+import logging
+from typing import Callable, Optional
+
+from langchain_core.messages import HumanMessage, SystemMessage
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.agents.core.llm_client import get_llm
+from app.agents.prompts import format_transcript, load_prompt
+from app.agents.state import MindMateState
+from app.db.session import SessionLocal
+from app.models.specialist import Specialist
+from app.schemas.agent_schemas import DiagnosisOutput, TreatmentPlanOutput
+
+logger = logging.getLogger(__name__)
+
+MAX_SPECIALIST_MATCHES = 3
+
+
+async def report_generator_node(
+    state: MindMateState,
+    llm_factory: Optional[Callable] = None,
+) -> dict:
+    """Generate the clinical screening report from the full transcript."""
+    transcript = format_transcript(state["messages"])
+    llm = (llm_factory or get_llm)(temperature=0.0)
+    sys_prompt = load_prompt("report_prompt.md")
+    response = await llm.ainvoke(
+        [
+            SystemMessage(content=sys_prompt),
+            HumanMessage(content=transcript),
+        ]
+    )
+    return {"clinical_report": response.content}
+
+
+async def diagnostician_node(
+    state: MindMateState,
+    llm_factory: Optional[Callable] = None,
+) -> dict:
+    """Produce differential diagnosis estimates (for specialist review)."""
+    llm = (llm_factory or get_llm)(temperature=0.0)
+    structured_llm = llm.with_structured_output(DiagnosisOutput)
+
+    sys_prompt = load_prompt("diagnostician_prompt.md")
+    user_content = (
+        f"Clinical Report:\n{state['clinical_report']}\n\n"
+        f"Symptoms:\n{json.dumps(state['symptoms'], indent=2)}"
+    )
+
+    try:
+        diagnosis = await structured_llm.ainvoke(
+            [
+                SystemMessage(content=sys_prompt),
+                HumanMessage(content=user_content),
+            ]
+        )
+        return {"diagnosis": diagnosis}
+    except Exception as e:
+        logger.error("Diagnosis failed: %s", type(e).__name__)
+        return {"errors": [type(e).__name__]}
+
+
+async def treatment_planner_node(
+    state: MindMateState,
+    llm_factory: Optional[Callable] = None,
+) -> dict:
+    """Draft a non-medical treatment plan based on diagnosis and patient context."""
+    if not state.get("diagnosis"):
+        return {}
+    llm = (llm_factory or get_llm)(temperature=0.0)
+    structured_llm = llm.with_structured_output(TreatmentPlanOutput)
+
+    sys_prompt = load_prompt("tpa_prompt.md")
+    user_content = (
+        f"Diagnosis:\n{json.dumps(state['diagnosis'].model_dump(), indent=2)}\n\n"
+        f"Patient Context:\n{json.dumps(state['patient_context'], indent=2)}"
+    )
+
+    try:
+        plan = await structured_llm.ainvoke(
+            [
+                SystemMessage(content=sys_prompt),
+                HumanMessage(content=user_content),
+            ]
+        )
+        return {"treatment_plan": plan.plan_markdown}
+    except Exception as e:
+        logger.error("Treatment planning failed: %s", type(e).__name__)
+        return {}
+
+
+async def specialist_matcher_node(
+    state: MindMateState,
+    session_factory: Optional[Callable[[], Session]] = None,
+) -> dict:
+    """Match publicly available specialists (CQ-02, CQ-25, D21-11 JSON-safe UUID)."""
+    if not state.get("diagnosis"):
+        return {}
+
+    city = state["patient_context"].get("city", "")
+    factory = session_factory or SessionLocal
+    db = factory()
+    try:
+        query = select(Specialist).where(*Specialist.publicly_available_criteria())
+        if city:
+            query = query.where(func.lower(Specialist.city) == city.lower())
+
+        result = db.execute(query).scalars().all()
+        matches = [
+            {
+                "specialist_id": str(s.id),
+                "name": f"{s.first_name} {s.last_name}",
+                "specialization": s.specialist_type.value if s.specialist_type else None,
+                "location": s.city,
+                "match_score": 1.0,
+                "reason": f"Available specialist in {s.city}",
+            }
+            for s in result
+        ]
+        return {"specialists": matches[:MAX_SPECIALIST_MATCHES]}
+    except Exception as e:
+        logger.error("Specialist matcher failed: %s", type(e).__name__)
+        return {}
+    finally:
+        db.close()
+

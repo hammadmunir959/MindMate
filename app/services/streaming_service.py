@@ -1,7 +1,6 @@
 import json
 import logging
 from typing import AsyncGenerator, Any
-from fastapi.responses import StreamingResponse
 
 logger = logging.getLogger(__name__)
 
@@ -25,17 +24,7 @@ class StreamingService:
                         yield f"data: {json.dumps({'content': content})}\n\n"
                         
         except Exception as e:
-            logger.error(f"Streaming error: {e}")
-            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+            logger.error("Streaming error: %s", type(e).__name__)
+            yield f"data: {json.dumps({'error': 'An internal error occurred while generating the response.'})}\n\n"
         finally:
             yield "data: [DONE]\n\n"
-
-    @staticmethod
-    def create_streaming_response(graph: Any, state: dict, config: dict = None) -> StreamingResponse:
-        """
-        Returns a FastAPI StreamingResponse configured for SSE event streaming.
-        """
-        return StreamingResponse(
-            StreamingService.stream_events(graph, state, config),
-            media_type="text/event-stream"
-        )
