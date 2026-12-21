@@ -11,8 +11,10 @@ from sqlalchemy.orm import Session
 from app.agents.graph import get_mindmate_graph
 from app.agents.safety import CRISIS_RESPONSE_MESSAGE, detect_crisis_risk
 from app.db.helpers import active
+from app.models.enums import USERTYPE
 from app.models.patient import AssessmentSession, Patient
 from app.services.assessment_service import AssessmentService
+from app.services.audit_service import AuditService
 from app.services.streaming_service import StreamingService
 
 logger = logging.getLogger(__name__)
@@ -67,6 +69,14 @@ class AgentService:
         crisis_flag = detect_crisis_risk(message)
         if crisis_flag is not None:
             logger.warning("Deterministic crisis escalation triggered for session %s", session_id)
+            AuditService.record_phi_access(
+                db,
+                actor_id=patient.id,
+                actor_role=USERTYPE.PATIENT,
+                action="crisis_escalation_triggered",
+                resource_type="assessment_session",
+                resource_id=patient.id,
+            )
             yield f"data: {json.dumps({'content': CRISIS_RESPONSE_MESSAGE, 'escalation': crisis_flag})}\n\n"
             yield "data: [DONE]\n\n"
             return

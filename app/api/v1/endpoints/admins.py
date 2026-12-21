@@ -10,8 +10,11 @@ from app.core.config import settings
 from app.db.helpers import active
 from app.models.admin import Admin
 from app.models.audit import PhiAccessLog
-from app.schemas.admin import AdminCreate, AdminUpdate, AdminResponse
+from app.models.enums import USERTYPE
+from app.models.specialist import Specialist
+from app.schemas.admin import AdminCreate, AdminUpdate, AdminResponse, SpecialistApprovalRequest
 from app.services.admin_service import AdminService
+from app.services.audit_service import AuditService
 
 router = APIRouter()
 
@@ -24,6 +27,39 @@ def create_admin(
 ) -> Any:
     """Create new admin."""
     return AdminService.create_admin(db=db, admin_in=admin_in)
+
+@router.patch("/specialists/{id}/approval")
+def update_specialist_approval(
+    *,
+    db: Session = Depends(deps.get_db),
+    id: uuid.UUID,
+    body: SpecialistApprovalRequest,
+    current_admin: Admin = Depends(deps.get_current_admin),
+) -> dict:
+    """Approve, reject, suspend, or review a specialist account (Story 05)."""
+    specialist = active(db.query(Specialist).filter(Specialist.id == id), Specialist).first()
+    if not specialist:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Specialist not found")
+
+    specialist.approval_status = body.approval_status
+    specialist.updated_by = str(current_admin.id)
+    db.commit()
+    db.refresh(specialist)
+
+    AuditService.record_phi_access(
+        db,
+        actor_id=current_admin.id,
+        actor_role=USERTYPE.ADMIN,
+        action=f"specialist_approval_{body.approval_status.value}",
+        resource_type="specialist",
+        resource_id=specialist.id,
+    )
+    return {
+        "id": str(specialist.id),
+        "approval_status": specialist.approval_status.value,
+        "is_publicly_available": specialist.is_publicly_available,
+    }
+
 
 @router.get("/audit-logs")
 def list_phi_audit_logs(

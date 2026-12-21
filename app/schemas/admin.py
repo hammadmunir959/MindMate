@@ -2,7 +2,11 @@ from pydantic import BaseModel, EmailStr, ConfigDict, Field
 from typing import Optional
 from uuid import UUID
 
-from app.models.enums import AdminRoleEnum, AccountStatusEnum
+from app.models.enums import AdminRoleEnum, AccountStatusEnum, ApprovalStatusEnum
+
+
+class SpecialistApprovalRequest(BaseModel):
+    approval_status: ApprovalStatusEnum
 
 class AdminBase(BaseModel):
     first_name: str = Field(..., max_length=50)
