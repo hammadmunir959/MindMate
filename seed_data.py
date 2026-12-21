@@ -1,4 +1,6 @@
 import datetime
+import os
+import sys
 from sqlalchemy.orm import Session
 from app.db.session import SessionLocal
 from app.core.security import get_password_hash
@@ -8,11 +10,20 @@ from app.models.admin import Admin
 from app.models.enums import GenderEnum, AdminRoleEnum
 
 def seed_database():
+    if os.environ.get("ENVIRONMENT", "").lower() == "production":
+        print("Refusing to run seed_data.py in production.", file=sys.stderr)
+        sys.exit(1)
+
+    seed_password = os.environ.get("SEED_PASSWORD", "")
+    if len(seed_password) < 8:
+        print("Set SEED_PASSWORD (>= 8 chars) before running seed_data.py.", file=sys.stderr)
+        sys.exit(1)
+
     db: Session = SessionLocal()
     
     try:
         print("Seeding database...")
-        default_pwd = get_password_hash("password123")
+        default_pwd = get_password_hash(seed_password)
         
         # 1. Seed 1 Super Admin
         super_admin_email = "superadmin@example.com"
@@ -79,7 +90,7 @@ def seed_database():
                 db.add(pat)
 
         db.commit()
-        print("Seeding complete! Default password for all creates users is 'password123'.")
+        print("Seeding complete using SEED_PASSWORD from environment.")
     except Exception as e:
         db.rollback()
         print(f"Error during seeding: {e}")

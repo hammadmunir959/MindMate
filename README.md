@@ -36,9 +36,9 @@ Decouples business logic from HTTP endpoints.
 - **`email.py`**: A generic template-driven email service used for sending SMTP notifications for verification, password resets, and appointment bookings.
 
 ### 4. Database Layer (PostgreSQL & SQLAlchemy)
-The persistence layer utilizes PostgreSQL, driven by asynchronous **SQLAlchemy** and managed schema migrations via **Alembic**.
-- **Entities**: Encompasses complex relations for `Patient`, `Specialist`, and `Admin` User Management, alongside domain entities like `ForumQuestion`, `ForumAnswer`, and `Appointment`.
-- **Database Migrations**: Changes to `app/models/` are synced securely through Alembic scripts found in the `alembic/` root.
+The persistence layer utilizes PostgreSQL, driven by **synchronous SQLAlchemy** (`psycopg2-binary`) with schema migrations managed via **Alembic**. (LangGraph checkpoints use the async PostgreSQL checkpointer separately.)
+- **Entities**: Encompasses relations for `Patient`, `Specialist`, `Admin`, `AssessmentSession`, `ForumQuestion`, `ForumAnswer`, and `Appointment`.
+- **Database Migrations**: Changes to `app/models/` are managed through Alembic scripts found in `alembic/`.
 
 ---
 
@@ -66,31 +66,37 @@ The persistence layer utilizes PostgreSQL, driven by asynchronous **SQLAlchemy**
 - **UV** Package Manager (Optional but recommended, replacing `pip`)
 
 ### Local Environment Setup
-1. **Clone the repository and install dependencies**:
+1. **Start PostgreSQL (local Docker example)**:
    ```bash
-   uv venv
-   source .venv/bin/activate
-   uv pip install -r pyproject.toml
+   docker run -d --name mindmate-pg -e POSTGRES_USER=mindmate -e POSTGRES_PASSWORD=your-strong-pass \
+     -e POSTGRES_DB=mindmatedb -p 127.0.0.1:5434:5432 -v mindmate-pg-data:/var/lib/postgresql/data \
+     postgres:16-alpine
    ```
 
-2. **Configure Environment Variables**:
-   Create a `.env` file in the root with PostgreSQL connection strings, JWT Secret Keys, LLM Configurations, and Mail server details.
+2. **Install dependencies**:
+   ```bash
+   uv sync --extra dev
+   ```
+
+3. **Configure Environment Variables**:
+   Copy `.env.example` to `.env` and fill in valid values (`SECRET_KEY` >= 32 chars, `DB_PASSWORD` >= 8 chars):
    ```env
-   DATABASE_URL="postgresql+asyncpg://user:password@localhost:5432/mindmate"
-   SECRET_KEY="..."
-   # LLM Config
-   OPENAI_API_KEY="..." # Or Local Llama.cpp Host
+   DB_HOST=localhost
+   DB_PORT=5434
+   DB_NAME=mindmatedb
+   DB_USER=mindmate
+   DB_PASSWORD=your-strong-pass
+   SECRET_KEY=replace-with-at-least-32-character-secret-key
    ```
 
-3. **Run Database Migrations**:
-   Ensure all tables apply cleanly via Alembic:
+4. **Run the Server**:
    ```bash
-   alembic upgrade head
+   uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
    ```
 
-4. **Boot up the Server**:
+5. **Run Tests** (uses disposable `mindmate_test` database or `TEST_DATABASE_URL`):
    ```bash
-   uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+   uv run pytest tests/ -v
    ```
 
 ### Verifying System Health
