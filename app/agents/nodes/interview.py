@@ -3,7 +3,7 @@
 import logging
 from typing import Callable, Optional
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage, RemoveMessage, SystemMessage
 
 from app.agents.core.config import settings
 from app.agents.core.llm_client import get_llm
@@ -65,9 +65,11 @@ def context_manager_node(state: MindMateState) -> dict:
     decision = state.get("supervisor_decision")
     current_module = state.get("active_module", "ONBOARDING")
     modules_visited = list(state.get("modules_visited", []))
+    turn_count = state.get("turn_count", 0)
 
     next_module = decision.get("next_module", current_module) if decision else current_module
-    is_complete = next_module == "COMPLETE"
+    # D22-13: enforce deterministic max-turn cap so an interview can never loop forever
+    is_complete = next_module == "COMPLETE" or turn_count >= settings.MAX_INTERVIEW_TURNS
     if is_complete:
         next_module = current_module
 
@@ -170,9 +172,15 @@ async def summarizer_node(
     summary_text = response.content
     summary_msg = SystemMessage(content=f"[CLINICAL SUMMARY]\n{summary_text}")
 
+    # D22-08: emit RemoveMessage entries so add_messages actually trims old history
+    removals = [
+        RemoveMessage(id=m.id)
+        for m in to_compress
+        if getattr(m, "id", None) is not None
+    ]
     existing = state.get("interview_summary") or ""
     return {
-        "messages": [summary_msg] + to_keep,
+        "messages": removals + [summary_msg],
         "interview_summary": f"{existing}\n\n{summary_text}".strip(),
     }
 

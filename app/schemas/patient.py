@@ -66,3 +66,21 @@ class AssessmentSessionResponse(AssessmentSessionBase):
     patient_id: UUID
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PatientSafeSummary(BaseModel):
+    """Patient-facing assessment summary (D22-07).
+
+    Never exposes raw diagnoser_results, treatment_plan, or clinical_report directly.
+    Those remain specialist-view only until reviewed and released.
+    """
+    id: UUID
+    session_id: str
+    is_completed: bool = False
+    review_status: str = "pending_review"
+    risk_tier: str = "none"
+    risk_hold: bool = False
+    interview_summary: Optional[str] = None
+    recommended_specialists: Optional[dict | list] = None
+
+    model_config = ConfigDict(from_attributes=True)

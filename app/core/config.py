@@ -81,6 +81,16 @@ class Settings(BaseSettings):
     llm_timeout: int = 60
     llm_max_retries: int = 3
 
+    # Crisis Helplines (D22-04: configurable; update verified_on after clinical owner sign-off)
+    CRISIS_EMERGENCY_SERVICES: str = "Rescue 1122 or Police 15 (availability varies by region)"
+    CRISIS_ROZAN_NUMBER: str = "0304-111-1741"
+    CRISIS_UMANG_NUMBER: str = "0311-7786264"
+    CRISIS_HELPLINES_VERIFIED_ON: str = "pending-clinical-verification"
+
+    # Clinical LLM Provider Governance (D22-12)
+    ALLOW_FREE_TIER_CLINICAL_LLM: bool = False
+    MAX_INTERVIEW_TURNS: int = 25
+
     @field_validator("SMTP_SERVER", mode="before")
     @classmethod
     def validate_smtp_server(cls, v: Any, info) -> str:

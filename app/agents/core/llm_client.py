@@ -20,8 +20,14 @@ FALLBACK_TIMEOUT_SECONDS = 30
 
 
 def _provider_configs(primary_model: str) -> list[dict[str, Any]]:
-    return [
+    """Build clinical LLM provider allow-list (D22-12).
+
+    Free-tier endpoints are excluded by default so clinical text is never routed
+    to unapproved/training-eligible tiers.
+    """
+    candidates = [
         {
+            "provider": "qwen",
             "model": primary_model,
             "api_key": settings.qwen_api_key,
             "base_url": settings.qwen_base_url,
@@ -29,6 +35,7 @@ def _provider_configs(primary_model: str) -> list[dict[str, Any]]:
             "max_retries": settings.llm_max_retries,
         },
         {
+            "provider": "groq",
             "model": settings.groq_model,
             "api_key": settings.groq_api_key,
             "base_url": settings.groq_base_url,
@@ -36,6 +43,7 @@ def _provider_configs(primary_model: str) -> list[dict[str, Any]]:
             "max_retries": 1,
         },
         {
+            "provider": "openrouter",
             "model": settings.openrouter_model,
             "api_key": settings.openrouter_api_key,
             "base_url": settings.openrouter_base_url,
@@ -43,6 +51,7 @@ def _provider_configs(primary_model: str) -> list[dict[str, Any]]:
             "max_retries": 0,
         },
         {
+            "provider": "cerebras",
             "model": settings.cerebras_model,
             "api_key": settings.cerebras_api_key,
             "base_url": settings.cerebras_base_url,
@@ -50,6 +59,9 @@ def _provider_configs(primary_model: str) -> list[dict[str, Any]]:
             "max_retries": 0,
         },
     ]
+    if not settings.ALLOW_FREE_TIER_CLINICAL_LLM:
+        candidates = [c for c in candidates if ":free" not in c["model"]]
+    return candidates
 
 
 @lru_cache(maxsize=8)

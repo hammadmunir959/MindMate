@@ -53,8 +53,12 @@ class AssessmentService:
                 session.symptoms = [dict(s) for s in symptoms]
 
             is_completed = state.get("is_interview_complete")
-            if is_completed is not None:
-                session.is_completed = is_completed
+            # D22-01: never lock a session as completed before clinical_report exists
+            if is_completed is True:
+                if session.clinical_report:
+                    session.is_completed = True
+            elif is_completed is False:
+                session.is_completed = False
 
             diagnosis = state.get("diagnosis")
             if diagnosis:

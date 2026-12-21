@@ -12,9 +12,9 @@ from app.models.enums import USERTYPE
 from app.models.patient import Patient
 from app.models.specialist import Specialist
 from app.schemas.patient import (
-    AssessmentSessionResponse,
     PatientCreate,
     PatientResponse,
+    PatientSafeSummary,
     PatientSpecialistView,
     PatientUpdate,
 )
@@ -207,7 +207,7 @@ def get_patients(
     return PatientService.list_patients(db=db, skip=skip, limit=limit)
 
 
-@router.get("/me/assessments", response_model=List[AssessmentSessionResponse])
+@router.get("/me/assessments", response_model=List[PatientSafeSummary])
 def get_my_assessments(
     *,
     db: Session = Depends(deps.get_db),

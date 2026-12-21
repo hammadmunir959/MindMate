@@ -47,6 +47,12 @@ class AssessmentSession(Base, BaseModel):
     # Session state
     is_completed = Column(Boolean, default=False)
     interview_summary = Column(String, nullable=True)
+    review_status = Column(String(32), nullable=False, default="pending_review", server_default="pending_review")
+
+    # Safety & Risk Persistence (Phase 1: D22-03, D22-16)
+    risk_tier = Column(String(16), nullable=False, default="none", server_default="none")
+    risk_hold = Column(Boolean, nullable=False, default=False, server_default="false")
+    risk_events = Column(JSON, nullable=True)
     
     # Agent Outputs stored as JSON
     symptoms = Column(JSON, nullable=True)

@@ -11,19 +11,14 @@ PROMPTS_DIR = Path(__file__).parent / "prompts"
 # Pakistan Standard Time (UTC+5)
 PKT_OFFSET = timezone(timedelta(hours=5))
 
+# Only implemented modules are routable (D22-05). Placeholder modules stay excluded
+# until their clinical prompts/decision tables are built and reviewed.
 MODULE_PROMPT_FILES: dict[str, str] = {
     "ONBOARDING": "onboarding_prompt.md",
     "SCID_SC": "scid_sc_prompt.md",
     "MDD": "mdd_prompt.md",
-    "BIPOLAR": "bipolar_prompt.md",
     "GAD": "gad_prompt.md",
     "PTSD": "ptsd_prompt.md",
-    "PANIC": "panic_prompt.md",
-    "SOCIAL_ANXIETY": "social_anxiety_prompt.md",
-    "OCD": "ocd_prompt.md",
-    "ADHD": "adhd_prompt.md",
-    "SUBSTANCE_USE": "substance_use_prompt.md",
-    "EATING": "eating_prompt.md",
     "RISK": "risk_escalation_prompt.md",
 }
 
@@ -53,8 +48,15 @@ def format_pk_temporal_context() -> str:
 
 
 def format_transcript(messages: Iterable[BaseMessage]) -> str:
-    """Format LangChain messages as a readable Patient/Clinician transcript."""
-    return "\n".join(
-        f"{'Patient' if m.type == 'human' else 'Clinician'}: {m.content}" for m in messages
-    )
+    """Format LangChain messages as a readable Patient/Clinician/Summary transcript (D22-08)."""
+    lines: list[str] = []
+    for m in messages:
+        if m.type == "human":
+            label = "Patient"
+        elif m.type == "system":
+            label = "Summary"
+        else:
+            label = "Clinician"
+        lines.append(f"{label}: {m.content}")
+    return "\n".join(lines)
 

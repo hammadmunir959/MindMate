@@ -27,8 +27,9 @@ from app.agents.state import MindMateState
 
 
 def should_continue(state: MindMateState) -> str:
-    """Route to clinical report generation once interview is complete."""
-    if state.get("is_interview_complete", False):
+    """Route to clinical report generation immediately when COMPLETE is decided (D22-01)."""
+    decision = state.get("supervisor_decision") or {}
+    if decision.get("next_module") == "COMPLETE" or state.get("is_interview_complete", False):
         return "report_generator"
     return "context_manager"
 

@@ -48,34 +48,49 @@ async def report_generator_node(
     state: MindMateState,
     llm_factory: Optional[Callable] = None,
 ) -> dict:
-    """Generate the clinical screening report from the full transcript."""
-    transcript = format_transcript(state["messages"])
+    """Generate the clinical screening report from the full transcript and session metadata (D22-01, D22-09)."""
+    transcript = format_transcript(state.get("messages", []))
     llm = (llm_factory or get_llm)(temperature=0.0)
-    sys_prompt = load_prompt("report_prompt.md")
+    sys_prompt_template = load_prompt("report_prompt.md")
+    modules_val = ", ".join(state.get("modules_visited") or []) or "None recorded"
+    summary_val = state.get("interview_summary") or "No summary recorded"
+    symptoms_val = json.dumps(state.get("symptoms") or [], indent=2)
+    escalation_val = json.dumps(state.get("escalation") or {"level": "none"}, indent=2)
+    sys_prompt = sys_prompt_template.format(
+        modules=modules_val,
+        summary=summary_val,
+        symptoms=symptoms_val,
+        escalation=escalation_val,
+    )
     response = await llm.ainvoke(
         [
             SystemMessage(content=sys_prompt),
             HumanMessage(content=transcript),
         ]
     )
-    return {"clinical_report": response.content}
+    return {
+        "clinical_report": response.content,
+        "is_interview_complete": True,
+    }
 
 
 async def diagnostician_node(
     state: MindMateState,
     llm_factory: Optional[Callable] = None,
 ) -> dict:
-    """Produce differential diagnosis estimates (for specialist review)."""
-    llm = (llm_factory or get_llm)(temperature=0.0)
-    structured_llm = llm.with_structured_output(DiagnosisOutput)
-
-    sys_prompt = load_prompt("diagnostician_prompt.md")
-    user_content = (
-        f"Clinical Report:\n{state['clinical_report']}\n\n"
-        f"Symptoms:\n{json.dumps(state['symptoms'], indent=2)}"
-    )
-
+    """Produce differential diagnosis estimates (for specialist review) (D22-14)."""
     try:
+        llm = (llm_factory or get_llm)(temperature=0.0)
+        structured_llm = llm.with_structured_output(DiagnosisOutput)
+
+        sys_prompt = load_prompt("diagnostician_prompt.md")
+        report_text = state.get("clinical_report") or "No clinical report available."
+        symptoms_data = state.get("symptoms") or []
+        user_content = (
+            f"Clinical Report:\n{report_text}\n\n"
+            f"Symptoms:\n{json.dumps(symptoms_data, indent=2)}"
+        )
+
         diagnosis = await structured_llm.ainvoke(
             [
                 SystemMessage(content=sys_prompt),

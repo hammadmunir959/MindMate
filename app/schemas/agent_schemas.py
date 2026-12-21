@@ -30,9 +30,9 @@ class EscalationFlag(TypedDict):
 
 
 class SupervisorDecision(TypedDict):
+    # D22-05: only implemented modules are routable.
     next_module: Literal[
-        "SCID_SC", "MDD", "BIPOLAR", "GAD", "PTSD", "PANIC",
-        "SOCIAL_ANXIETY", "OCD", "ADHD", "SUBSTANCE_USE", "EATING", "RISK", "COMPLETE"
+        "ONBOARDING", "SCID_SC", "MDD", "GAD", "PTSD", "RISK", "COMPLETE"
     ]
     rationale: str
     escalation: Optional[EscalationFlag]
@@ -64,9 +64,9 @@ class EscalationOutput(BaseModel):
 
 
 class SupervisorOutput(BaseModel):
+    # D22-05: only implemented modules are routable.
     next_module: Literal[
-        "ONBOARDING", "SCID_SC", "MDD", "BIPOLAR", "GAD", "PTSD", "PANIC",
-        "SOCIAL_ANXIETY", "OCD", "ADHD", "SUBSTANCE_USE", "EATING", "RISK", "COMPLETE"
+        "ONBOARDING", "SCID_SC", "MDD", "GAD", "PTSD", "RISK", "COMPLETE"
     ]
     rationale: str
     confidence: float = Field(ge=0.0, le=1.0)
