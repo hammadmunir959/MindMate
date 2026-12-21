@@ -93,7 +93,15 @@ def build_mindmate_graph(
     return builder.compile(checkpointer=checkpointer)
 
 
+_COMPILED_GRAPH = None
+_COMPILED_CHECKPOINTER_ID = None
+
+
 async def get_mindmate_graph():
-    """Return a compiled graph backed by the PostgreSQL checkpointer."""
+    """Return a cached compiled graph backed by the PostgreSQL checkpointer (D22-15)."""
+    global _COMPILED_GRAPH, _COMPILED_CHECKPOINTER_ID
     checkpointer = await get_postgres_checkpointer()
-    return build_mindmate_graph(checkpointer=checkpointer)
+    if _COMPILED_GRAPH is None or _COMPILED_CHECKPOINTER_ID != id(checkpointer):
+        _COMPILED_GRAPH = build_mindmate_graph(checkpointer=checkpointer)
+        _COMPILED_CHECKPOINTER_ID = id(checkpointer)
+    return _COMPILED_GRAPH

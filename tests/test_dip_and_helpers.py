@@ -31,9 +31,14 @@ def test_assessment_service_accepts_injected_session(db_session: Session, make_p
     db_session.add(record)
     db_session.commit()
 
+    # D22-01: is_completed=True is only persisted once clinical_report exists
     saved = AssessmentService.save_session_progress(
         "sess-dip-1",
-        {"interview_summary": "Mild stress noted", "is_interview_complete": True},
+        {
+            "interview_summary": "Mild stress noted",
+            "clinical_report": "Screening report content",
+            "is_interview_complete": True,
+        },
         db=db_session,
     )
     assert saved is True

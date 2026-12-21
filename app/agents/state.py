@@ -29,6 +29,9 @@ class MindMateState(TypedDict):
     modules_visited: list[str]
     scid_criteria: list[SCIDCriterion]
     symptoms: list[Symptom]
+    evidence_ledger: dict[str, dict]
+    decision_trace: list[dict]
+    engine_meta: dict
     escalation: Optional[EscalationFlag]
     interview_summary: Optional[str]
     clinical_report: Optional[str]

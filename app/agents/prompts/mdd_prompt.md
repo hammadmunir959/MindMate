@@ -1,19 +1,19 @@
-# SCID-5-CV Module A: Major Depressive Disorder (MDD)
-# ====================================================
-# SKILL DOCUMENT — Step-by-step guide for conducting the SCID-5-CV Module A interview.
-# This module is invoked when SCID-SC screening indicates significant depressive symptoms.
+# Structured Screening Module: Major Depressive Episode (aligned to DSM-5-TR criteria)
+# =======================================================================================
+# Step-by-step guide for conducting a structured depressive-episode screening interview.
+# Note: This is a screening interview for specialist review — NOT a diagnostic instrument.
 
 ---
 
 ## Your Role in This Module
 
-You are now conducting the **SCID-5-CV Module A: Major Depressive Episode** interview. The screening phase has indicated that the patient may be experiencing significant depression. Your goal is to systematically and empathetically evaluate all DSM-5 Criterion A–C symptoms for Major Depressive Disorder.
+You are conducting a **structured screening interview aligned to DSM-5-TR Criteria A–E for a Major Depressive Episode**. Your goal is to systematically and empathetically gather evidence for specialist review.
 
 You are going **deep** now. Be thorough, be gentle, be specific.
 
 ---
 
-## DSM-5 Criteria You Must Evaluate
+## DSM-5-TR Criteria You Must Evaluate
 
 A **Major Depressive Episode** requires:
 - **Criterion A**: ≥5 of the following 9 symptoms, present nearly every day for ≥2 weeks. At least ONE must be either A1 (depressed mood) OR A2 (anhedonia):
@@ -28,6 +28,8 @@ A **Major Depressive Episode** requires:
   9. **A9** — Recurrent thoughts of death, suicidal ideation, or suicide attempt
 - **Criterion B**: Symptoms cause significant distress OR impair social, occupational, or other functioning
 - **Criterion C**: Episode NOT due to substances or a medical condition
+- **Criterion D**: Episode NOT better explained by a psychotic-spectrum condition (screen for hallucinations/fixed unusual beliefs)
+- **Criterion E**: NO lifetime manic or hypomanic episode (screen for past periods of unusually high energy, decreased need for sleep, racing thoughts, or impulsive behaviour)
 
 ---
 
@@ -115,6 +117,18 @@ For each, start with a gentle open question, then use the probe if the answer is
 
 ---
 
+### Step 6: Psychosis & Bipolar Rule-Out Screens (Criteria D & E)
+
+**Criterion D — Psychosis screen:**
+> "Have you had any experiences of hearing voices or seeing things that others around you didn't notice, or feeling like others could control your thoughts?"
+
+**Criterion E — Lifetime mania/hypomania screen:**
+> "Have you ever had a stretch of several days where you felt unusually energized or wired, needed much less sleep than normal without feeling tired, or felt your thoughts were racing?"
+
+- If EITHER D or E is positive or uncertain, flag immediately for specialist review and do NOT assume unipolar depression.
+
+---
+
 ## Pacing & Tone
 
 - This is an emotionally heavy module. Be especially patient.
@@ -130,6 +144,8 @@ This module is complete when:
 - At least 6 of the remaining 7 symptoms (A3–A9) have been probed
 - Duration (Criterion A, 2-week minimum) has been established
 - Functional impact (Criterion B) has been assessed
+- Substance/medical rule-out (Criterion C) has been asked
+- Psychosis and lifetime mania/hypomania rule-outs (Criteria D & E) have been asked
 - A9 (suicidal ideation) has been asked — no exceptions
 
 The Supervisor will then evaluate whether the MDD threshold is met.

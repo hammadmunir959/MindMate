@@ -1,0 +1,77 @@
+{
+  "catalog_version": "dsm5tr-2025.09/mindmate-0.1",
+  "note": "Paraphrased screening criterion IDs aligned to DSM-5-TR structure. Requires licensed clinician sign-off before clinical deployment. Not verbatim APA text.",
+  "disorders": {
+    "MDD": {
+      "name": "Major depressive episode / disorder (screen)",
+      "criteria": [
+        {"id": "MDD.A.1", "kind": "core", "label": "low or depressed mood most of the day, nearly daily"},
+        {"id": "MDD.A.2", "kind": "core", "label": "markedly reduced interest or pleasure in activities"},
+        {"id": "MDD.A.3", "kind": "associated", "label": "significant appetite or weight change"},
+        {"id": "MDD.A.4", "kind": "associated", "label": "sleep disturbance (insomnia or oversleeping)"},
+        {"id": "MDD.A.5", "kind": "associated", "label": "observable psychomotor slowing or restlessness"},
+        {"id": "MDD.A.6", "kind": "associated", "label": "persistent fatigue or low energy"},
+        {"id": "MDD.A.7", "kind": "associated", "label": "feelings of worthlessness or excessive guilt"},
+        {"id": "MDD.A.8", "kind": "associated", "label": "trouble concentrating or making decisions"},
+        {"id": "MDD.A.9", "kind": "safety", "label": "thoughts of death or suicidal ideation", "feeds": "risk"},
+        {"id": "MDD.DUR", "kind": "duration", "label": "same period lasting at least 2 weeks"},
+        {"id": "MDD.B", "kind": "impairment", "label": "clinically significant distress or functional impairment"},
+        {"id": "MDD.C", "kind": "exclusion", "label": "not attributable to substance or medical condition"},
+        {"id": "MDD.D", "kind": "exclusion", "label": "not better explained by a psychotic-spectrum condition"},
+        {"id": "MDD.E", "kind": "exclusion", "label": "no lifetime manic or hypomanic episode"}
+      ],
+      "specifiers": ["anxious_distress", "mixed_features", "melancholic", "atypical", "psychotic", "peripartum", "seasonal", "catatonia"]
+    },
+    "GAD": {
+      "name": "Generalized anxiety disorder (screen)",
+      "criteria": [
+        {"id": "GAD.A", "kind": "core", "label": "excessive worry about multiple events or activities, more days than not"},
+        {"id": "GAD.DUR", "kind": "duration", "label": "worry persists for at least 6 months"},
+        {"id": "GAD.B", "kind": "core", "label": "difficulty controlling the worry"},
+        {"id": "GAD.C.1", "kind": "associated", "label": "restlessness or feeling keyed up"},
+        {"id": "GAD.C.2", "kind": "associated", "label": "easily fatigued"},
+        {"id": "GAD.C.3", "kind": "associated", "label": "difficulty concentrating or mind going blank"},
+        {"id": "GAD.C.4", "kind": "associated", "label": "irritability"},
+        {"id": "GAD.C.5", "kind": "associated", "label": "muscle tension"},
+        {"id": "GAD.C.6", "kind": "associated", "label": "sleep disturbance"},
+        {"id": "GAD.D", "kind": "impairment", "label": "clinically significant distress or functional impairment"},
+        {"id": "GAD.E", "kind": "exclusion", "label": "not attributable to substance or medical condition"},
+        {"id": "GAD.F", "kind": "exclusion", "label": "not better explained by another mental disorder"}
+      ],
+      "specifiers": []
+    },
+    "PTSD": {
+      "name": "Post-traumatic stress disorder (screen)",
+      "criteria": [
+        {"id": "PTSD.A", "kind": "core", "label": "exposure to qualifying traumatic event"},
+        {"id": "PTSD.B", "kind": "associated", "label": "intrusion symptoms (memories, nightmares, flashbacks)"},
+        {"id": "PTSD.C", "kind": "associated", "label": "persistent avoidance of trauma reminders"},
+        {"id": "PTSD.D", "kind": "associated", "label": "negative shifts in thoughts or mood"},
+        {"id": "PTSD.E", "kind": "associated", "label": "marked changes in arousal and reactivity"},
+        {"id": "PTSD.DUR", "kind": "duration", "label": "symptom duration greater than 1 month"},
+        {"id": "PTSD.G", "kind": "impairment", "label": "clinically significant distress or functional impairment"},
+        {"id": "PTSD.H", "kind": "exclusion", "label": "not attributable to substance or medical condition"}
+      ],
+      "specifiers": ["dissociative", "delayed_expression"]
+    },
+    "BIPOLAR_SCREEN": {
+      "name": "Mania / hypomania rule-out screen",
+      "criteria": [
+        {"id": "BIP.S.1", "kind": "core", "label": "period of unusually elevated, expansive, or irritable mood with raised energy"},
+        {"id": "BIP.S.2", "kind": "associated", "label": "markedly decreased need for sleep while feeling energized"},
+        {"id": "BIP.S.3", "kind": "associated", "label": "racing thoughts, pressured speech, or risky impulsive behaviour"},
+        {"id": "BIP.S.DUR", "kind": "duration", "label": "lasted at least 4 consecutive days (hypomania) or 7 days (mania)"}
+      ],
+      "specifiers": ["mixed_features"]
+    },
+    "PSYCHOSIS_SCREEN": {
+      "name": "Psychotic-spectrum urgent referral screen",
+      "criteria": [
+        {"id": "PSY.S.1", "kind": "safety", "label": "hearing or seeing things others do not perceive"},
+        {"id": "PSY.S.2", "kind": "safety", "label": "fixed unusual beliefs or feeling externally controlled or watched"}
+      ],
+      "specifiers": []
+    }
+  }
+}
+

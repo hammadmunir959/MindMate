@@ -52,6 +52,18 @@ class AssessmentService:
             if symptoms:
                 session.symptoms = [dict(s) for s in symptoms]
 
+            ledger = state.get("evidence_ledger")
+            if ledger:
+                session.evidence_ledger = dict(ledger)
+
+            trace = state.get("decision_trace")
+            if trace:
+                session.decision_trace = list(trace)
+
+            engine_meta = state.get("engine_meta")
+            if engine_meta:
+                session.engine_meta = dict(engine_meta)
+
             is_completed = state.get("is_interview_complete")
             # D22-01: never lock a session as completed before clinical_report exists
             if is_completed is True:

@@ -1,0 +1,37 @@
+{
+  "glossary_version": "pk-cultural-0.1",
+  "note": "Illustrative cultural idioms of distress for Pakistan context. Must be reviewed and signed off by local clinicians before automated mapping (P-18).",
+  "entries": [
+    {
+      "phrase": "dil ghabrana",
+      "language": "roman_urdu",
+      "criterion_hints": ["GAD.A", "GAD.C.1"],
+      "review_note": "Often expresses anxious distress or palpitations; clarify duration and triggers."
+    },
+    {
+      "phrase": "tension",
+      "language": "mixed",
+      "criterion_hints": ["GAD.A", "MDD.A.1"],
+      "review_note": "Broad idiom for worry, stress, or low mood; do not map without follow-up probing."
+    },
+    {
+      "phrase": "dil bhari",
+      "language": "roman_urdu",
+      "criterion_hints": ["MDD.A.1"],
+      "review_note": "Heavy heart; probe depressed mood and anhedonia explicitly."
+    },
+    {
+      "phrase": "sar dard",
+      "language": "roman_urdu",
+      "criterion_hints": ["GAD.C.5", "MDD.C"],
+      "review_note": "Somatic complaint; always pair with medical rule-out screen."
+    },
+    {
+      "phrase": "neend nahi aati",
+      "language": "roman_urdu",
+      "criterion_hints": ["MDD.A.4", "GAD.C.6"],
+      "review_note": "Insomnia; probe onset, frequency, and daytime fatigue."
+    }
+  ]
+}
+

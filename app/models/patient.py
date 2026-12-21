@@ -56,6 +56,9 @@ class AssessmentSession(Base, BaseModel):
     
     # Agent Outputs stored as JSON
     symptoms = Column(JSON, nullable=True)
+    evidence_ledger = Column(JSON, nullable=True)
+    decision_trace = Column(JSON, nullable=True)
+    engine_meta = Column(JSON, nullable=True)
     conversation_history = Column(JSON, nullable=True)
     clinical_report = Column(JSON, nullable=True)
     diagnoser_results = Column(JSON, nullable=True)
