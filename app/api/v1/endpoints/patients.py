@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 import uuid
 from typing import Any, List, Optional
 
@@ -8,9 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1 import deps
 from app.api.v1.pagination import Pagination, get_pagination
-from app.db.helpers import active
 from app.models.admin import Admin
-from app.models.consent import PatientConsent
 from app.models.enums import USERTYPE
 from app.models.patient import Patient
 from app.models.specialist import Specialist
@@ -22,6 +19,7 @@ from app.schemas.patient import (
     PatientUpdate,
 )
 from app.services.audit_service import AuditService
+from app.services.consent_service import ConsentService
 from app.services.patient_service import PatientService
 
 router = APIRouter()
@@ -59,6 +57,14 @@ def get_my_patients(
     current_specialist: Specialist = Depends(deps.get_current_specialist),
 ) -> Any:
     """Get all patients who have an appointment with the authenticated specialist."""
+    AuditService.record_phi_access(
+        db,
+        actor_id=current_specialist.id,
+        actor_role=USERTYPE.SPECIALIST,
+        action="list_associated_patients",
+        resource_type="specialist_patients",
+        resource_id=current_specialist.id,
+    )
     return PatientService.get_patients_by_specialist(db=db, specialist_id=current_specialist.id)
 
 
@@ -70,17 +76,13 @@ def record_my_consent(
     consent_in: ConsentRequest,
 ) -> dict:
     """Record explicit patient consent for AI screening / data processing (Story 19)."""
-    entry = PatientConsent(
+    entry = ConsentService.record(
+        db,
         patient_id=current_patient.id,
         consent_type=consent_in.consent_type,
         policy_version=consent_in.policy_version,
         granted=consent_in.granted,
-        accepted_at=datetime.now(timezone.utc),
-        created_by=str(current_patient.id),
     )
-    db.add(entry)
-    db.commit()
-    db.refresh(entry)
     return {
         "id": str(entry.id),
         "consent_type": entry.consent_type,
@@ -97,14 +99,7 @@ def list_my_consents(
     current_patient: Patient = Depends(deps.get_current_patient),
 ) -> list[dict]:
     """List the current patient's own consent records (Story 19)."""
-    rows = (
-        active(
-            db.query(PatientConsent).filter(PatientConsent.patient_id == current_patient.id),
-            PatientConsent,
-        )
-        .order_by(PatientConsent.accepted_at.desc())
-        .all()
-    )
+    rows = ConsentService.list_for_patient(db, current_patient.id)
     return [
         {
             "id": str(r.id),
@@ -189,7 +184,16 @@ def update_patient(
             status_code=403,
             detail="Not authorized to update this patient's profile.",
         )
-    return PatientService.update_patient(db=db, patient_id=id, patient_in=patient_in)
+    updated = PatientService.update_patient(db=db, patient_id=id, patient_in=patient_in)
+    AuditService.record_phi_access(
+        db,
+        actor_id=current_patient.id,
+        actor_role=USERTYPE.PATIENT,
+        action="update_own_profile",
+        resource_type="patient",
+        resource_id=id,
+    )
+    return updated
 
 
 @router.get("/", response_model=List[PatientResponse])

@@ -33,8 +33,8 @@ class Patient(Base, BaseModel):
     verification_otp = Column(String(10), nullable=True)
     otp_created_at = Column(DateTime, nullable=True)
     
-    # Relationships
-    assessment_sessions = relationship("AssessmentSession", back_populates="patient", cascade="all, delete-orphan")
+    # Relationships (no delete-orphan cascade: soft delete only, D-12)
+    assessment_sessions = relationship("AssessmentSession", back_populates="patient")
 
 
 class AssessmentSession(Base, BaseModel):
