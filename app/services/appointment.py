@@ -1,15 +1,20 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, or_
 from uuid import UUID
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Tuple
 from fastapi import HTTPException, status
 
 from app.db.helpers import active, apply_update
 from app.models.appointment import Appointment
-from app.models.patient import Patient
+from app.models.patient import AssessmentSession, Patient
 from app.models.specialist import Specialist
-from app.models.enums import AppointmentStatusEnum, ConsultationModeEnum, USERTYPE
+from app.models.enums import (
+    AppointmentStatusEnum,
+    AvailabilityStatusEnum,
+    ConsultationModeEnum,
+    USERTYPE,
+)
 from app.schemas.appointment import AppointmentCreate, AppointmentUpdate
 from app.services.email import email_service
 from app.services.mailer import Mailer
@@ -26,11 +31,23 @@ class AppointmentService:
 
     @staticmethod
     def create_appointment(db: Session, patient_id: UUID, data: AppointmentCreate) -> Appointment:
-        """Creates a new appointment with specialist eligibility and collision detection."""
-        # 0. Verify specialist is approved, verified, active, and non-deleted (CQ-02 / D21-09)
+        """Creates a new appointment with eligibility, session ownership, and locked collision check."""
+        # 0a. Validate scheduled_at is in the future (D21-09)
+        scheduled_at = data.scheduled_at
+        if scheduled_at.tzinfo is None:
+            scheduled_at = scheduled_at.replace(tzinfo=timezone.utc)
+        if scheduled_at <= datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Appointment must be scheduled in the future.",
+            )
+
+        # 0b. Lock specialist row to serialize concurrent bookings (D21-10)
+        #     and verify approved, verified, active, non-deleted, and accepting patients (D21-09)
         specialist = (
             db.query(Specialist)
             .filter(Specialist.id == data.specialist_id, *Specialist.publicly_available_criteria())
+            .with_for_update()
             .first()
         )
         if not specialist:
@@ -38,9 +55,31 @@ class AppointmentService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Specialist not available for booking.",
             )
+        if specialist.availability_status != AvailabilityStatusEnum.ACCEPTING_NEW_PATIENTS:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Specialist is not currently accepting new patients.",
+            )
+
+        # 0c. Enforce ownership on optional assessment_session_id (D21-09)
+        if data.assessment_session_id is not None:
+            session_row = active(
+                db.query(AssessmentSession).filter(AssessmentSession.id == data.assessment_session_id),
+                AssessmentSession,
+            ).first()
+            if not session_row:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Assessment session not found.",
+                )
+            if session_row.patient_id != patient_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Not authorized to attach this assessment session.",
+                )
 
         # 1. Collision detection (Specialist and Patient)
-        new_start = data.scheduled_at
+        new_start = scheduled_at
         new_end = new_start + timedelta(minutes=data.duration_minutes)
 
         # Check for conflicts for both specialist and patient
