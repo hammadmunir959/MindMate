@@ -95,34 +95,34 @@ Legend: **Done** works as designed (by reading), **Partial** exists but has a de
 
 | # | Feature | Status | Notes |
 |---|---|---|---|
-| 1 | Patient registration | Partial | Works; sends OTP; no verify endpoint (D21-03) |
-| 2 | Patient profile get / update | Done | Update fields are limited to safe ones |
-| 3 | Patient-to-specialist limited view | Done | `PatientSpecialistView`, appointment-linked |
-| 4 | Login (3 roles, unified) | Partial | Ignores blocked accounts, NULL password crash (D21-04, D21-07) |
-| 5 | Email OTP verification | **Missing** | Endpoint absent (D21-03) |
-| 6 | Password reset | **Missing** | `send_password_reset_otp` exists, never used |
-| 7 | Specialist registration and profile | Done | Privileged fields are not in `SpecialistUpdate` |
-| 8 | Specialist approval by admin | **Missing** | No endpoint changes `approval_status` |
-| 9 | Specialist directory (public) | Partial | Correct filters, but always empty (D21-03) |
-| 10 | Admin CRUD, super admin setup | Partial | Setup endpoint unauthenticated (D21-08) |
-| 11 | Appointment booking | Partial | Collision check; no specialist validation (D21-09, D21-10) |
-| 12 | Appointment lifecycle | Partial | No transition rules, reschedule bypass (D21-10, D21-24) |
-| 13 | Online meeting link | Partial | Auto Jitsi link on approve; free-text override (D21-25) |
-| 14 | Email notifications | Partial | OTP and appointment-confirmed only; no cancel, no reminders |
-| 15 | Forum: anonymous questions | Done | Anonymity masking implemented |
-| 16 | Forum: specialist answers | Partial | Permission checks present; no verified specialists exist (D21-03) |
-| 17 | AI assessment chat (SSE) | Partial | Streams; ownership and save broken (D21-01, D21-02) |
-| 18 | Symptom extraction, summarising | Done | Background-style nodes after each turn |
-| 19 | Risk escalation | Partial | Prompt exists; no deterministic path (D21-05) |
-| 20 | Clinical report and differential diagnosis | Partial | Generated; re-runs after completion (D21-12) |
-| 21 | Treatment plan | Partial | Generated; save path broken (D21-02) |
-| 22 | Specialist matching (top 3) | Partial | City-only, no filters, JSON bug (D21-11) |
-| 23 | Assessment history | Partial | Endpoint ok; always empty (D21-02) |
-| 24 | Audit log | **Missing** | Only `created_by`, `updated_by` columns (never filled by code) |
-| 25 | Notifications to specialists/admins | **Missing** | |
-| 26 | Payments | **Missing** | Payment enums and `consultation_fee` only |
-| 27 | Admin dashboard / moderation | **Missing** | |
-| 28 | Tests, CI, deployment | **Missing** | |
+| 1 | Patient registration | **Done** | Works; sends OTP via `OtpService`; verify endpoint added (D21-03 fixed) |
+| 2 | Patient profile get / update | **Done** | Update fields limited to safe ones; self-update audited |
+| 3 | Patient-to-specialist limited view | **Done** | `PatientSpecialistView`, appointment-linked, audited |
+| 4 | Login (3 roles, unified) | **Done** | `is_account_enabled()` blocks deleted/inactive/suspended; NULL password returns `401` (D21-04, D21-07 fixed) |
+| 5 | Email OTP verification | **Done** | `POST /api/v1/auth/verify-otp` & `/resend-otp` (15m expiry, constant-time, single-use; D21-03 fixed) |
+| 6 | Password reset | **Done** | `POST /api/v1/auth/forgot-password` & `/reset-password` (non-enumerating, 60m expiry, single-use) |
+| 7 | Specialist registration and profile | **Done** | Privileged fields not in `SpecialistUpdate`; OTP via `OtpService` |
+| 8 | Specialist approval by admin | **Done** | `PATCH /api/v1/admins/specialists/{id}/approval` (admin-only, audited) |
+| 9 | Specialist directory (public) | **Done** | Uses `Specialist.publicly_available_criteria()`; specialists can now verify (D21-03 fixed) |
+| 10 | Admin CRUD, super admin setup | **Done** | Setup locked behind `X-Admin-Registration-Key` (D21-08 fixed) |
+| 11 | Appointment booking | **Done** | Future time, eligibility, `ACCEPTING_NEW_PATIENTS`, `assessment_session_id` ownership, `with_for_update()` lock (D21-09, D21-10 fixed) |
+| 12 | Appointment lifecycle | **Done** | Strict status transition matrix, patient reschedule block, soft delete (D21-06, D21-10, D21-24 fixed) |
+| 13 | Online meeting link | **Done** | Auto Jitsi link on approve; `https://` URL validation on updates (D21-25 fixed) |
+| 14 | Email notifications | **Partial** | OTP, password-reset, and appointment-confirmed sent; cancel & reminder emails deferred to V2 (Story 22) |
+| 15 | Forum: anonymous questions | **Done** | Full anonymity masking (`user_id`/`user_type` null, `author_name="Anonymous"`; D21-30 fixed) |
+| 16 | Forum: specialist answers | **Done** | Uses `Specialist.publicly_available_criteria()`; FK on `specialist_id` (D21-03, D21-22 fixed) |
+| 17 | AI assessment chat (SSE) | **Done** | Consent gate, DB session creation, strict ownership check, safe error messages, length bounds (D21-01, D21-02, D21-13, D21-27 fixed) |
+| 18 | Symptom extraction, summarising | **Done** | Split into `app/agents/nodes/interview.py` with injectable `llm_factory` |
+| 19 | Risk escalation | **Done** | Deterministic English + Roman Urdu crisis check + fixed helpline response + audit event + `escalation` propagation (D21-05, D21-26 fixed) |
+| 20 | Clinical report and differential diagnosis | **Done** | Completed sessions short-circuit without re-running clinical nodes (D21-12 fixed) |
+| 21 | Treatment plan | **Done** | Persisted via `AssessmentService.save_session_progress(..., db=db)` (D21-02 fixed) |
+| 22 | Specialist matching (top 3) | **Done** | Scored by diagnosis specialty, city, availability; JSON-safe string UUIDs (D21-11 fixed) |
+| 23 | Assessment history | **Done** | Sessions created & saved; audited on access (D21-02 fixed) |
+| 24 | Audit log | **Done** | `phi_access_logs` table + `AuditService` + SuperAdmin-only `GET /admins/audit-logs` (Story 21) |
+| 25 | Notifications to specialists/admins | **Missing** | Deferred to V2 (Story 22) |
+| 26 | Payments | **Missing** | Deferred to V3 (Story 24) |
+| 27 | Admin dashboard / moderation | **Missing** | Deferred to V2 (Story 23) |
+| 28 | Tests, CI, deployment | **Done** | 54 tests on disposable Postgres (`mindmate_test`) + `FakeLLM` + `.github/workflows/ci.yml` (Story 18) |
 
 ### API surface (31 routes)
 
