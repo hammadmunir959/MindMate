@@ -7,7 +7,17 @@
 | **Scope** | Whole repository (`app/`, `alembic/`, config, README, seed) |
 | **Method** | Static code review only. The app was **not run** (no dependencies installed, no database, no LLM keys). `python -m compileall` passes. |
 | **Evidence label** | Every finding is "Code" evidence (read, not reproduced) unless it says otherwise. |
-| **Detail files** | Bugs: `sprint/bugs/dec-21.md` (29 items, IDs `D21-xx`). Stories: `sprint/userstories/`. Decisions: `sprint/decisions.md`. |
+| **Detail files** | Bugs: `sprint/bugs/dec-21.md` (30 items, IDs `D21-xx`). Stories: `sprint/userstories/`. Decisions: `sprint/decisions.md`. |
+
+> **Update (2026-12-22) — All 30/30 audit findings resolved & verified:**
+> - **Patient safety (`D21-05`, `D21-26`):** Deterministic English + Roman Urdu self-harm/crisis detector with fixed Pakistan helpline response (`app/agents/safety.py`) short-circuits `AgentService.chat_stream` before any LLM call; `escalation` propagated in `context_manager_node`.
+> - **Patient privacy & sessions (`D21-01`, `D21-02`, `D21-12`, `D21-13`, `D21-27`, `D21-30`):** `AssessmentSession` rows created in Postgres, strict owner check (`403`/`404`) on client-supplied `session_id`, completed sessions short-circuit without re-running clinical nodes, streaming errors sanitized, `ChatRequest.message` length bounded (`1..4000`), and anonymous forum `author_name` fixed to `"Anonymous"`.
+> - **Auth & onboarding (`D21-03`, `D21-04`, `D21-07`, `D21-08`, `D21-14`):** `POST /api/v1/auth/verify-otp`, `/resend-otp`, `/forgot-password`, and `/reset-password` implemented via `OtpService`; `is_account_enabled()` enforced on login and protected routes (pending specialists allowed per `D-22`); `hashed_password=None` returns `401`; `POST /admins/setup-superadmin` locked by `X-Admin-Registration-Key`; `active()` soft-delete filter applied across lookups.
+> - **Appointments & matching (`D21-06`, `D21-09`, `D21-10`, `D21-11`, `D21-24`, `D21-25`):** Soft delete (`CANCELLED` + `is_deleted=True`), future `scheduled_at`, specialist eligibility & `ACCEPTING_NEW_PATIENTS` check, `assessment_session_id` ownership check, `with_for_update()` row lock, strict status transition matrix, patient reschedule block, HTTPS-only `meeting_link`, and diagnosis-scored JSON-safe specialist matching.
+> - **Database, build & CI (`D21-15`, `D21-16`, `D21-17`, `D21-19`, `D21-20`, `D21-21`, `D21-22`, `D21-23`, `D21-28`, `D21-29`):** Missing deps (`langgraph`, `langchain-openai`, `langchain-core`, `bcrypt`, `python-dotenv`, `alembic`) added and all packages upgraded to latest in `uv.lock`; 4-revision Alembic chain (`3d88cd490aeb` → `15f3686d5775` → `a1b2c3d4e5f6` → `b2c3d4e5f6a7`) verified on clean Postgres (`upgrade`/`downgrade`); `Base.metadata.create_all` removed from `app/main.py`; `/health` checks DB; `.github/workflows/ci.yml` added; `seed_data.py` hardened; `README.md` corrected.
+> - **V1 stories added:** AI consent (`patient_consents`, `POST/GET /patients/me/consent` — Story 19), security headers + PHI-safe logging + rate limiting middleware (`app/core/middleware.py` — Story 20), and PHI access audit log (`phi_access_logs`, `GET /admins/audit-logs` — Story 21).
+> - **Verification:** `uvx ruff check app --select F` → `All checks passed!` · `uv run pytest tests/ -v` → **50/50 passed** on disposable Postgres (`mindmate_test`) with `FakeLLM` (zero external API calls).
+> - *The sections below remain unchanged as the original 2026-12-21 baseline snapshot.*
 
 ---
 

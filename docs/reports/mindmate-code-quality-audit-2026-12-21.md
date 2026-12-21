@@ -8,6 +8,17 @@
 | **Method** | Manual read plus tooling: `ruff 0.17.8` (rule `F`, and `C901` at threshold 8), a custom Python AST scan (unused definitions, function length, nesting depth, missing return types), and `grep` counts of repeated patterns. |
 | **Not done** | The app was not run and there are no tests, so none of the refactors below are safe yet (see section 8). Functional bugs are in the companion report `mindmate-audit-2026-12-21.md` (IDs `D21-xx`). Finding IDs here are `CQ-xx`. |
 
+> **Update (2026-12-22) — Refactor steps 1–7 complete & verified:**
+> - **Step 1 (`T26-1`, YAGNI `CQ-29`–`CQ-34`):** Removed `app/core/logging_config.py`, unused schemas/enums/config/methods, and `passlib`; added missing direct deps (`langgraph`, `langchain-openai`, `langchain-core`, `bcrypt`, `python-dotenv`, `alembic`); upgraded all packages to latest (`fastapi 0.168.4`, `sqlalchemy 2.1.10`, `pydantic 2.14.4`, `starlette 1.11.2`, `pytest 9.2.0`). `uvx ruff check app --select F` → **0 findings** (down from 47).
+> - **Step 2 (`T26-2`):** Disposable Postgres test harness (`tests/conftest.py` + `FakeLLM`) created and expanded to **50 passing tests** across 8 files.
+> - **Step 3 (`T26-3`, DRY `CQ-01`–`CQ-06`):** Added `app/db/helpers.py` (`active()`, `apply_update()`), `Specialist.publicly_available_criteria()`, `CurrentUser`, `_current()` dependency factory, and `USERTYPE` enum consistency.
+> - **Step 4 (`T26-4`, DIP `CQ-12`, `CQ-25`–`CQ-27`):** Injected optional `db`/`session_factory` (`AssessmentService`, `specialist_matcher_node`), `llm_factory` (`build_mindmate_graph`), table-driven `@lru_cache` LLM chain (`llm_client.py`), and `Mailer` protocol (`app/services/mailer.py`).
+> - **Step 5 (`T26-5`, SRP `CQ-10`, `CQ-11`, `CQ-16`, `CQ-20`, `CQ-21`, `CQ-22`):** Split `graph.py` into `prompts.py`, `nodes/interview.py`, `nodes/clinical.py`, and wiring-only `graph.py`; added bulk `ForumService.format_questions_response()` (N+1 eliminated); moved role lookup tables and thin guards to routers/services; moved appointment email post-commit (`CQ-19`).
+> - **Step 6 (`T26-6`, `CQ-07`, `CQ-09`, `CQ-13`):** Merged agent/LLM config into single `app/core/config.py::Settings` (re-export shim in `app/agents/core/config.py`), removed duplicate `logging.basicConfig`, added `app/api/v1/pagination.py` (`MAX_PAGE_SIZE=100`), and centralized OTP issuance/verification in `app/services/otp_service.py`.
+> - **Step 7 (`T26-7`, `CQ-15`):** Decision `D-22` recorded (`is_deleted` + `account_status`/`status` authoritative; `is_active` deprecated without destructive drop).
+> - **Remaining low-priority hygiene:** Full return-type annotation sweep (`CQ-36`) for Story 26 formal closeout.
+> - *The sections below remain unchanged as the original 2026-12-21 baseline snapshot.*
+
 ---
 
 ## 1. Summary
