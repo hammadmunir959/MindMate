@@ -6,10 +6,17 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.deps import is_account_enabled
 from app.core.config import settings
-from app.core.security import create_access_token, verify_password
+from app.core.security import create_access_token, get_password_hash, verify_password
 from app.db.session import get_db
 from app.models.enums import USERTYPE
-from app.schemas.auth import LoginRequest, ResendOtpRequest, TokenResponse, VerifyOtpRequest
+from app.schemas.auth import (
+    ForgotPasswordRequest,
+    LoginRequest,
+    ResendOtpRequest,
+    ResetPasswordRequest,
+    TokenResponse,
+    VerifyOtpRequest,
+)
 from app.services.admin_service import AdminService
 from app.services.otp_service import OtpService
 from app.services.patient_service import PatientService
@@ -110,3 +117,50 @@ def resend_otp(data: ResendOtpRequest, db: Session = Depends(get_db)):
     OtpService.issue_and_send(user)
     db.commit()
     return {"message": "Verification OTP sent."}
+
+
+@router.post("/forgot-password")
+def forgot_password(data: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    """Request a password reset OTP without revealing whether the email exists (Story 03)."""
+    generic_response = {"message": "If an account exists for that email, a reset OTP has been sent."}
+    try:
+        role = USERTYPE(data.user_type)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid user type")
+    if role not in _OTP_LOOKUP_BY_ROLE:
+        raise HTTPException(
+            status_code=400,
+            detail="Password reset is only supported for patients and specialists.",
+        )
+
+    user = _OTP_LOOKUP_BY_ROLE[role](db, data.email)
+    if user:
+        OtpService.issue_password_reset(user)
+        db.commit()
+    return generic_response
+
+
+@router.post("/reset-password")
+def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_db)):
+    """Reset password using a single-use, non-expired OTP (Story 03)."""
+    try:
+        role = USERTYPE(data.user_type)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid user type")
+    if role not in _OTP_LOOKUP_BY_ROLE:
+        raise HTTPException(
+            status_code=400,
+            detail="Password reset is only supported for patients and specialists.",
+        )
+
+    user = _OTP_LOOKUP_BY_ROLE[role](db, data.email)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid OTP.")
+
+    ok, message = OtpService.verify_password_reset(user, data.otp)
+    if not ok:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)
+
+    user.hashed_password = get_password_hash(data.new_password)
+    db.commit()
+    return {"message": "Password reset successfully."}

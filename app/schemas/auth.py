@@ -23,3 +23,15 @@ class VerifyOtpRequest(BaseModel):
 class ResendOtpRequest(BaseModel):
     email: EmailStr
     user_type: str  # patient, specialist
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+    user_type: str  # patient, specialist
+
+
+class ResetPasswordRequest(BaseModel):
+    email: EmailStr
+    otp: str = Field(..., min_length=4, max_length=10)
+    new_password: str = Field(..., min_length=8, max_length=128)
+    user_type: str  # patient, specialist
