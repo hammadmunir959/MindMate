@@ -1,20 +1,13 @@
 # app/core/config.py
-from pydantic import EmailStr
-import os
 import logging
 from typing import Optional, List, Any
-from pydantic import BaseModel, field_validator, ConfigDict, EmailStr
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from dotenv import load_dotenv
 
 # Load environment variables
 load_dotenv()
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
 logger = logging.getLogger(__name__)
 
 
@@ -46,12 +39,6 @@ class Settings(BaseSettings):
     DB_POOL_PRE_PING: bool = True
     DB_ECHO: bool = False
     
-    # Redis Settings
-    REDIS_HOST: str = "localhost"
-    REDIS_PORT: int = 6379
-    REDIS_PASSWORD: str = ""
-    REDIS_DB: int = 0
-    
     # CORS Settings
     ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:5173,http://127.0.0.1:5173,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000"
     
@@ -70,6 +57,29 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: Optional[str] = None
     EMAILS_FROM_EMAIL: Optional[str] = None
     EMAILS_FROM_NAME: str = "MindMate"
+
+    # LLM / Agent Settings (merged from app/agents/core/config.py — CQ-13)
+    qwen_api_key: str = ""
+    qwen_base_url: str = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+    qwen_model: str = "qwen-plus"
+
+    groq_api_key: str = ""
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model: str = "llama-3.3-70b-versatile"
+
+    openrouter_api_key: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_model: str = "google/gemini-2.0-flash:free"
+
+    cerebras_api_key: str = ""
+    cerebras_base_url: str = "https://api.cerebras.ai/v1"
+    cerebras_model: str = "llama3.1-70b"
+
+    summarizer_llm_model: str = "qwen-plus"
+    llm_temperature: float = 0.7
+    llm_max_tokens: int = 1024
+    llm_timeout: int = 60
+    llm_max_retries: int = 3
 
     @field_validator("SMTP_SERVER", mode="before")
     @classmethod
@@ -123,24 +133,9 @@ class Settings(BaseSettings):
         )
     
     @property
-    def async_database_url(self) -> str:
-        """Get async PostgreSQL connection URL."""
-        return (
-            f"postgresql+asyncpg://{self.DB_USER}:{self.DB_PASSWORD}@"
-            f"{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
-        )
-    
-    @property
     def safe_db_info(self) -> str:
         """Get safe database info for logging (without credentials)."""
         return f"{self.DB_USER}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
-    
-    @property
-    def redis_url(self) -> str:
-        """Get Redis connection URL."""
-        if self.REDIS_PASSWORD:
-            return f"redis://:{self.REDIS_PASSWORD}@{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
-        return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
     
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -155,6 +150,5 @@ settings = Settings()
 # Log configuration (safely)
 logger.info(f"Application: {settings.APP_NAME} v{settings.APP_VERSION}")
 logger.info(f"Database: {settings.safe_db_info}")
-logger.info(f"Redis: {settings.REDIS_HOST}:{settings.REDIS_PORT}/{settings.REDIS_DB}")
 logger.info(f"Server: {settings.HOST}:{settings.PORT}")
 

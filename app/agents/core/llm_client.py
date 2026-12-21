@@ -2,87 +2,98 @@
 app/agents/core/llm_client.py
 ================================
 
-Simple async LLM client wrapper.
-Config comes from core/config.py (which reads .env).
-
-Usage:
-    from app.agents.core.llm_client import get_llm, get_fallback_llm
-
-    llm = get_llm()
-    response = await llm.ainvoke(messages)
+Table-driven, cached LLM client chain with fallbacks (CQ-12, CQ-26):
+1. Qwen (primary)
+2. Groq
+3. OpenRouter
+4. Cerebras
 """
 
+from functools import lru_cache
+from typing import Any
+
 from langchain_openai import ChatOpenAI
+
 from app.agents.core.config import settings
+
+FALLBACK_TIMEOUT_SECONDS = 30
+
+
+def _provider_configs(primary_model: str) -> list[dict[str, Any]]:
+    return [
+        {
+            "model": primary_model,
+            "api_key": settings.qwen_api_key,
+            "base_url": settings.qwen_base_url,
+            "timeout": settings.llm_timeout,
+            "max_retries": settings.llm_max_retries,
+        },
+        {
+            "model": settings.groq_model,
+            "api_key": settings.groq_api_key,
+            "base_url": settings.groq_base_url,
+            "timeout": FALLBACK_TIMEOUT_SECONDS,
+            "max_retries": 1,
+        },
+        {
+            "model": settings.openrouter_model,
+            "api_key": settings.openrouter_api_key,
+            "base_url": settings.openrouter_base_url,
+            "timeout": FALLBACK_TIMEOUT_SECONDS,
+            "max_retries": 0,
+        },
+        {
+            "model": settings.cerebras_model,
+            "api_key": settings.cerebras_api_key,
+            "base_url": settings.cerebras_base_url,
+            "timeout": FALLBACK_TIMEOUT_SECONDS,
+            "max_retries": 0,
+        },
+    ]
+
+
+@lru_cache(maxsize=8)
+def _build_cached_chain(
+    primary_model: str,
+    temperature: float,
+    max_tokens: int,
+):
+    clients = [
+        ChatOpenAI(
+            model=cfg["model"],
+            api_key=cfg["api_key"],
+            base_url=cfg["base_url"],
+            temperature=temperature,
+            max_tokens=max_tokens,
+            timeout=cfg["timeout"],
+            max_retries=cfg["max_retries"],
+        )
+        for cfg in _provider_configs(primary_model)
+    ]
+    primary, *fallbacks = clients
+    return primary.with_fallbacks(fallbacks)
 
 
 def get_llm(**kwargs):
-    """
-    Return the primary LLM (Qwen) with multiple fallbacks:
-    1. Groq
-    2. OpenRouter
-    3. Cerebras
-    """
-    # Pop model if provided explicitly, otherwise default to qwen
+    """Return the cached primary LLM with configured fallback chain."""
     primary_model = kwargs.pop("model", settings.qwen_model)
-    
-    # Initialize basic kwargs with defaults
-    base_kwargs = kwargs.copy()
-    base_kwargs.setdefault("temperature", settings.llm_temperature)
-    base_kwargs.setdefault("max_tokens", settings.llm_max_tokens)
-    
-    # Tier 1: Qwen (Primary)
-    primary_kwargs = base_kwargs.copy()
-    primary_kwargs.setdefault("timeout", settings.llm_timeout)
-    primary_kwargs.setdefault("max_retries", settings.llm_max_retries)
-    
-    primary = ChatOpenAI(
-        model=primary_model,
-        api_key=settings.qwen_api_key,
-        base_url=settings.qwen_base_url,
-        **primary_kwargs
-    )
-
-    # Tier 2: Groq (1st Fallback)
-    groq_kwargs = base_kwargs.copy()
-    groq_kwargs.setdefault("timeout", 30)
-    groq_kwargs.setdefault("max_retries", 1)
-
-    fallback_1 = ChatOpenAI(
-        model=settings.groq_model,
-        api_key=settings.groq_api_key,
-        base_url=settings.groq_base_url,
-        **groq_kwargs
-    )
-
-    # Tier 3: OpenRouter (2nd Fallback)
-    openrouter_kwargs = base_kwargs.copy()
-    openrouter_kwargs.setdefault("timeout", 30)
-    openrouter_kwargs.setdefault("max_retries", 0)
-
-    fallback_2 = ChatOpenAI(
-        model=settings.openrouter_model,
-        api_key=settings.openrouter_api_key,
-        base_url=settings.openrouter_base_url,
-        **openrouter_kwargs
-    )
-
-    # Tier 4: Cerebras (3rd Fallback)
-    cerebras_kwargs = base_kwargs.copy()
-    cerebras_kwargs.setdefault("timeout", 30)
-    cerebras_kwargs.setdefault("max_retries", 0)
-
-    fallback_3 = ChatOpenAI(
-        model=settings.cerebras_model,
-        api_key=settings.cerebras_api_key,
-        base_url=settings.cerebras_base_url,
-        **cerebras_kwargs
-    )
-
-    # Chain them together
-    return primary.with_fallbacks([fallback_1, fallback_2, fallback_3])
-
-
-def get_fallback_llm():
-    """Legacy wrapper for compatibility, now just returns the fallback chain."""
-    return get_llm()
+    temperature = kwargs.pop("temperature", settings.llm_temperature)
+    max_tokens = kwargs.pop("max_tokens", settings.llm_max_tokens)
+    if kwargs:
+        # Custom per-call kwargs bypass cache safely
+        clients = [
+            ChatOpenAI(
+                model=cfg["model"],
+                api_key=cfg["api_key"],
+                base_url=cfg["base_url"],
+                temperature=temperature,
+                max_tokens=max_tokens,
+                timeout=cfg["timeout"],
+                max_retries=cfg["max_retries"],
+                **kwargs,
+            )
+            for cfg in _provider_configs(primary_model)
+        ]
+        primary, *fallbacks = clients
+        return primary.with_fallbacks(fallbacks)
+    return _build_cached_chain(primary_model, temperature, max_tokens)
