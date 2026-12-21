@@ -1,12 +1,16 @@
+from datetime import datetime, timezone
 import uuid
 from typing import Any, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.v1 import deps
 from app.api.v1.pagination import Pagination, get_pagination
+from app.db.helpers import active
 from app.models.admin import Admin
+from app.models.consent import PatientConsent
 from app.models.enums import USERTYPE
 from app.models.patient import Patient
 from app.models.specialist import Specialist
@@ -17,9 +21,16 @@ from app.schemas.patient import (
     PatientSpecialistView,
     PatientUpdate,
 )
+from app.services.audit_service import AuditService
 from app.services.patient_service import PatientService
 
 router = APIRouter()
+
+
+class ConsentRequest(BaseModel):
+    consent_type: str = Field(default="ai_screening", max_length=64)
+    policy_version: str = Field(default="1.0", max_length=32)
+    granted: bool = True
 
 
 @router.post("/", response_model=PatientResponse, status_code=status.HTTP_201_CREATED)
@@ -51,6 +62,61 @@ def get_my_patients(
     return PatientService.get_patients_by_specialist(db=db, specialist_id=current_specialist.id)
 
 
+@router.post("/me/consent", status_code=status.HTTP_201_CREATED)
+def record_my_consent(
+    *,
+    db: Session = Depends(deps.get_db),
+    current_patient: Patient = Depends(deps.get_current_patient),
+    consent_in: ConsentRequest,
+) -> dict:
+    """Record explicit patient consent for AI screening / data processing (Story 19)."""
+    entry = PatientConsent(
+        patient_id=current_patient.id,
+        consent_type=consent_in.consent_type,
+        policy_version=consent_in.policy_version,
+        granted=consent_in.granted,
+        accepted_at=datetime.now(timezone.utc),
+        created_by=str(current_patient.id),
+    )
+    db.add(entry)
+    db.commit()
+    db.refresh(entry)
+    return {
+        "id": str(entry.id),
+        "consent_type": entry.consent_type,
+        "policy_version": entry.policy_version,
+        "granted": entry.granted,
+        "accepted_at": entry.accepted_at.isoformat(),
+    }
+
+
+@router.get("/me/consent")
+def list_my_consents(
+    *,
+    db: Session = Depends(deps.get_db),
+    current_patient: Patient = Depends(deps.get_current_patient),
+) -> list[dict]:
+    """List the current patient's own consent records (Story 19)."""
+    rows = (
+        active(
+            db.query(PatientConsent).filter(PatientConsent.patient_id == current_patient.id),
+            PatientConsent,
+        )
+        .order_by(PatientConsent.accepted_at.desc())
+        .all()
+    )
+    return [
+        {
+            "id": str(r.id),
+            "consent_type": r.consent_type,
+            "policy_version": r.policy_version,
+            "granted": r.granted,
+            "accepted_at": r.accepted_at.isoformat(),
+        }
+        for r in rows
+    ]
+
+
 @router.get("/{id}")
 def get_patient(
     *,
@@ -67,6 +133,14 @@ def get_patient(
     patient = PatientService.get_patient(db=db, patient_id=id)
 
     if current_user.role == USERTYPE.ADMIN:
+        AuditService.record_phi_access(
+            db,
+            actor_id=current_user.id,
+            actor_role=current_user.role,
+            action="view_patient_profile",
+            resource_type="patient",
+            resource_id=id,
+        )
         return PatientResponse.model_validate(patient)
 
     if current_user.role == USERTYPE.PATIENT:
@@ -88,6 +162,14 @@ def get_patient(
                 status_code=403,
                 detail="You do not have access to this patient's profile. No appointment association found.",
             )
+        AuditService.record_phi_access(
+            db,
+            actor_id=current_user.id,
+            actor_role=current_user.role,
+            action="view_patient_limited_profile",
+            resource_type="patient",
+            resource_id=id,
+        )
         return PatientSpecialistView.model_validate(patient)
 
     raise HTTPException(status_code=403, detail="Not authorized.")
@@ -130,6 +212,14 @@ def get_my_assessments(
     is_completed: Optional[bool] = None,
 ) -> Any:
     """Get current patient's assessment history."""
+    AuditService.record_phi_access(
+        db,
+        actor_id=current_patient.id,
+        actor_role=USERTYPE.PATIENT,
+        action="list_own_assessments",
+        resource_type="patient",
+        resource_id=current_patient.id,
+    )
     results, _ = PatientService.list_assessments(
         db=db,
         patient_id=current_patient.id,

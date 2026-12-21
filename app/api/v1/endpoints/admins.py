@@ -5,8 +5,11 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.v1 import deps
+from app.api.v1.pagination import Pagination, get_pagination
 from app.core.config import settings
+from app.db.helpers import active
 from app.models.admin import Admin
+from app.models.audit import PhiAccessLog
 from app.schemas.admin import AdminCreate, AdminUpdate, AdminResponse
 from app.services.admin_service import AdminService
 
@@ -21,6 +24,41 @@ def create_admin(
 ) -> Any:
     """Create new admin."""
     return AdminService.create_admin(db=db, admin_in=admin_in)
+
+@router.get("/audit-logs")
+def list_phi_audit_logs(
+    *,
+    db: Session = Depends(deps.get_db),
+    current_admin: Admin = Depends(deps.get_current_superadmin),
+    pagination: Pagination = Depends(get_pagination),
+) -> dict:
+    """List PHI access audit logs (SuperAdmin only; Story 21)."""
+    query = active(db.query(PhiAccessLog), PhiAccessLog)
+    total = query.count()
+    rows = (
+        query.order_by(PhiAccessLog.created_at.desc())
+        .offset(pagination.offset)
+        .limit(pagination.page_size)
+        .all()
+    )
+    return {
+        "logs": [
+            {
+                "id": str(r.id),
+                "actor_id": str(r.actor_id),
+                "actor_role": r.actor_role.value,
+                "action": r.action,
+                "resource_type": r.resource_type,
+                "resource_id": str(r.resource_id),
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in rows
+        ],
+        "total": total,
+        "page": pagination.page,
+        "page_size": pagination.page_size,
+    }
+
 
 @router.get("/{id}", response_model=AdminResponse)
 def get_admin(
