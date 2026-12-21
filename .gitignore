@@ -54,6 +54,13 @@ Thumbs.db
 # Alembic
 alembic/versions/*.pyc
 
-test_*.py
-tests/
-docs/
+
+# Sprint planning docs (local only, never committed)
+sprint/
+
+# Agent instruction files (local only, never committed)
+AGENTS.md
+CLAUDE.md
+.agents/
+PRODUCT.md
+DESIGN.md
