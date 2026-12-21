@@ -7,9 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.api.v1 import deps
 from app.api.v1.pagination import Pagination, get_pagination
+from app.db.helpers import active
 from app.models.admin import Admin
 from app.models.enums import USERTYPE
-from app.models.patient import Patient
+from app.models.patient import AssessmentSession, Patient
 from app.models.specialist import Specialist
 from app.schemas.patient import (
     PatientCreate,
@@ -232,3 +233,33 @@ def get_my_assessments(
         is_completed=is_completed,
     )
     return results
+
+
+@router.get("/me/assessments/{session_id}", response_model=PatientSafeSummary)
+def get_my_assessment_detail(
+    *,
+    db: Session = Depends(deps.get_db),
+    current_patient: Patient = Depends(deps.get_current_patient),
+    session_id: str,
+) -> Any:
+    """Get a single patient-safe assessment summary enforcing owner isolation (G-07, D22-07)."""
+    sess = active(
+        db.query(AssessmentSession).filter(AssessmentSession.session_id == session_id),
+        AssessmentSession,
+    ).first()
+    if not sess:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assessment session not found.")
+    if sess.patient_id != current_patient.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to view this assessment session.",
+        )
+    AuditService.record_phi_access(
+        db,
+        actor_id=current_patient.id,
+        actor_role=USERTYPE.PATIENT,
+        action="view_own_assessment",
+        resource_type="assessment_session",
+        resource_id=sess.id,
+    )
+    return sess

@@ -18,6 +18,7 @@ from app.models.specialist import Specialist
 T = TypeVar("T")
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/v1/auth/login")
+oauth2_scheme_optional = OAuth2PasswordBearer(tokenUrl="api/v1/auth/login", auto_error=False)
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,21 @@ def get_current_user(payload: dict = Depends(get_current_user_payload)) -> Curre
             detail="Invalid user ID format in token.",
         )
     return CurrentUser(id=user_id, role=role)
+
+
+def get_optional_current_user(token: str | None = Depends(oauth2_scheme_optional)) -> CurrentUser | None:
+    """Best-effort auth parser for public read endpoints that reveal caller-only flags (e.g. is_owner)."""
+    if not token:
+        return None
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+        user_id = payload.get("sub")
+        user_type = payload.get("user_type")
+        if not user_id or not user_type:
+            return None
+        return CurrentUser(id=UUID(user_id), role=USERTYPE(user_type))
+    except (JWTError, ValueError, TypeError):
+        return None
 
 
 def is_account_enabled(user: object) -> bool:

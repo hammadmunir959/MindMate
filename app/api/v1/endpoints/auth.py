@@ -67,6 +67,18 @@ def login(data: LoginRequest, db: Session = Depends(get_db)):
         "token_type": "bearer",
         "user_type": role.value,
         "user_id": str(user.id),
+        "admin_role": user.role.value if role == USERTYPE.ADMIN and getattr(user, "role", None) else None,
+    }
+
+
+@router.get("/helplines")
+def get_crisis_helplines():
+    """Return config-managed Pakistan crisis helpline metadata (public, read-only)."""
+    return {
+        "emergency": settings.CRISIS_EMERGENCY_SERVICES,
+        "umang": settings.CRISIS_UMANG_NUMBER,
+        "rozan": settings.CRISIS_ROZAN_NUMBER,
+        "verified_on": settings.CRISIS_HELPLINES_VERIFIED_ON,
     }
 
 

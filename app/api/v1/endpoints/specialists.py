@@ -10,8 +10,8 @@ from app.api.v1.deps import get_current_specialist, get_current_user_payload
 from app.db.helpers import active
 from app.db.session import get_db
 from app.models.appointment import Appointment
-from app.models.enums import USERTYPE
-from app.models.patient import AssessmentSession
+from app.models.enums import AvailabilityStatusEnum, SpecialistTypeEnum, USERTYPE
+from app.models.patient import AssessmentSession, Patient
 from app.schemas.specialist import SpecialistCreate, SpecialistUpdate, SpecialistDetailResponse, SpecialistListResponse
 from app.services.audit_service import AuditService
 from app.services.specialist_service import SpecialistService
@@ -47,6 +47,69 @@ def _get_linked_session(db: Session, specialist_id: UUID, session_id: str) -> As
             detail="Not authorized to review this patient's assessment session.",
         )
     return sess
+
+
+@router.get("/me", response_model=SpecialistDetailResponse)
+def read_my_specialist_profile(
+    current_specialist=Depends(get_current_specialist),
+):
+    """Return the authenticated specialist's own full profile (G-02)."""
+    return current_specialist
+
+
+@router.get("/me/reviews")
+def list_specialist_review_sessions(
+    db: Session = Depends(get_db),
+    current_specialist=Depends(get_current_specialist),
+) -> dict[str, Any]:
+    """List reviewable screening session metadata for appointment-linked patients only (G-08)."""
+    linked_rows = (
+        active(
+            db.query(Appointment.patient_id).filter(
+                Appointment.specialist_id == current_specialist.id
+            ),
+            Appointment,
+        )
+        .distinct()
+        .all()
+    )
+    linked_ids = [r[0] for r in linked_rows]
+    if not linked_ids:
+        return {"reviews": [], "total": 0}
+
+    patients_by_id = {
+        p.id: p
+        for p in active(db.query(Patient).filter(Patient.id.in_(linked_ids)), Patient).all()
+    }
+    sessions = (
+        active(
+            db.query(AssessmentSession).filter(AssessmentSession.patient_id.in_(linked_ids)),
+            AssessmentSession,
+        )
+        .order_by(AssessmentSession.created_at.desc())
+        .all()
+    )
+    return {
+        "reviews": [
+            {
+                "id": str(s.id),
+                "session_id": s.session_id,
+                "patient_id": str(s.patient_id),
+                "patient_name": (
+                    f"{patients_by_id[s.patient_id].first_name} {patients_by_id[s.patient_id].last_name}"
+                    if s.patient_id in patients_by_id
+                    else "Linked Patient"
+                ),
+                "is_completed": bool(s.is_completed),
+                "review_status": s.review_status,
+                "risk_tier": s.risk_tier or "none",
+                "risk_hold": bool(s.risk_hold),
+                "created_at": s.created_at.isoformat(),
+            }
+            for s in sessions
+        ],
+        "total": len(sessions),
+    }
 
 
 @router.get("/me/reviews/{session_id}")
@@ -137,13 +200,39 @@ def create_specialist(
 def read_specialists(
     skip: int = 0,
     limit: int = 100,
-    db: Session = Depends(get_db)
+    city: Optional[str] = None,
+    specialist_type: Optional[SpecialistTypeEnum] = None,
+    availability_status: Optional[AvailabilityStatusEnum] = None,
+    max_fee: Optional[float] = None,
+    q: Optional[str] = None,
+    db: Session = Depends(get_db),
 ):
     """
     Browse the specialist directory (Public).
     Returns minimal public cards — no contact details.
     """
-    return SpecialistService.list(db, skip=skip, limit=limit)
+    return SpecialistService.list(
+        db,
+        skip=skip,
+        limit=limit,
+        city=city,
+        specialist_type=specialist_type,
+        availability_status=availability_status,
+        max_fee=max_fee,
+        q=q,
+    )
+
+
+@router.get("/{id}/public", response_model=SpecialistListResponse)
+def read_specialist_public_card(
+    id: UUID,
+    db: Session = Depends(get_db),
+):
+    """Get a single public minimal specialist card (approved+verified+active only; G-05)."""
+    specialist = SpecialistService.get_public(db, id=id)
+    if not specialist:
+        raise HTTPException(status_code=404, detail="Specialist not found")
+    return specialist
 
 
 @router.get("/{id}", response_model=SpecialistDetailResponse)

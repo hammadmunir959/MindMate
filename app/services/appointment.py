@@ -15,7 +15,7 @@ from app.models.enums import (
     ConsultationModeEnum,
     USERTYPE,
 )
-from app.schemas.appointment import AppointmentCreate, AppointmentUpdate
+from app.schemas.appointment import AppointmentCreate, AppointmentResponse, AppointmentUpdate
 from app.services.email import email_service
 from app.services.mailer import Mailer
 
@@ -233,3 +233,47 @@ class AppointmentService:
         db.commit()
         db.refresh(db_obj)
         return db_obj
+
+    @staticmethod
+    def enrich_responses(db: Session, appointments: List[Appointment]) -> List[AppointmentResponse]:
+        """Bulk-populate display names and session_id string ref without N+1 queries (G-06)."""
+        if not appointments:
+            return []
+        spec_ids = {a.specialist_id for a in appointments if a.specialist_id}
+        patient_ids = {a.patient_id for a in appointments if a.patient_id}
+        session_ids = {a.assessment_session_id for a in appointments if a.assessment_session_id}
+
+        specs = (
+            {s.id: s for s in db.query(Specialist).filter(Specialist.id.in_(spec_ids)).all()}
+            if spec_ids
+            else {}
+        )
+        patients = (
+            {p.id: p for p in db.query(Patient).filter(Patient.id.in_(patient_ids)).all()}
+            if patient_ids
+            else {}
+        )
+        sessions = (
+            {
+                s.id: s.session_id
+                for s in db.query(AssessmentSession)
+                .filter(AssessmentSession.id.in_(session_ids))
+                .all()
+            }
+            if session_ids
+            else {}
+        )
+
+        enriched: List[AppointmentResponse] = []
+        for a in appointments:
+            resp = AppointmentResponse.model_validate(a)
+            if a.specialist_id in specs:
+                s = specs[a.specialist_id]
+                resp.specialist_name = f"Dr. {s.first_name} {s.last_name}"
+            if a.patient_id in patients:
+                p = patients[a.patient_id]
+                resp.patient_name = f"{p.first_name} {p.last_name}"
+            if a.assessment_session_id and a.assessment_session_id in sessions:
+                resp.assessment_session_ref = sessions[a.assessment_session_id]
+            enriched.append(resp)
+        return enriched

@@ -27,11 +27,12 @@ def create_appointment(
     current_patient: Patient = Depends(get_current_patient),
 ):
     """Create a new appointment. Only patients can book."""
-    return AppointmentService.create_appointment(
+    appt = AppointmentService.create_appointment(
         db,
         patient_id=current_patient.id,
         data=appointment_in,
     )
+    return AppointmentService.enrich_responses(db, [appt])[0]
 
 
 @router.get("/me", response_model=AppointmentListResponse)
@@ -50,7 +51,10 @@ def list_my_appointments(
         page=pagination.page,
         page_size=pagination.page_size,
     )
-    return {"appointments": appointments, "total": total}
+    return {
+        "appointments": AppointmentService.enrich_responses(db, appointments),
+        "total": total,
+    }
 
 
 @router.get("/{id}", response_model=AppointmentResponse)
@@ -60,12 +64,13 @@ def get_appointment(
     current_user: CurrentUser = Depends(get_current_user),
 ):
     """Get appointment details. Enforces ownership."""
-    return AppointmentService.get_appointment(
+    appt = AppointmentService.get_appointment(
         db,
         appointment_id=id,
         user_id=current_user.id,
         user_role=current_user.role,
     )
+    return AppointmentService.enrich_responses(db, [appt])[0]
 
 
 @router.patch("/{id}", response_model=AppointmentResponse)
@@ -97,7 +102,8 @@ def update_appointment(
                 detail="Patients cannot modify appointment time, duration, notes, or meeting links",
             )
 
-    return AppointmentService.update_appointment(db, db_obj=db_obj, data=appointment_in)
+    updated = AppointmentService.update_appointment(db, db_obj=db_obj, data=appointment_in)
+    return AppointmentService.enrich_responses(db, [updated])[0]
 
 
 @router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)

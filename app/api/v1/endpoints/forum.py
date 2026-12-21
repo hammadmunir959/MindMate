@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import CurrentUser, get_current_user
+from app.api.v1.deps import CurrentUser, get_current_user, get_optional_current_user
 from app.api.v1.pagination import Pagination, get_pagination
 from app.db.session import get_db
 from app.models.enums import USERTYPE
@@ -30,6 +30,7 @@ def list_questions(
     category: Optional[str] = None,
     pagination: Pagination = Depends(get_pagination),
     db: Session = Depends(get_db),
+    optional_user: Optional[CurrentUser] = Depends(get_optional_current_user),
 ):
     """List all questions (Public)."""
     questions, total = ForumService.list_questions(
@@ -39,7 +40,9 @@ def list_questions(
         page_size=pagination.page_size,
     )
     return {
-        "questions": ForumService.format_questions_response(db, questions),
+        "questions": ForumService.format_questions_response(
+            db, questions, requester_id=optional_user.id if optional_user else None
+        ),
         "total": total,
         "page": pagination.page,
         "page_size": pagination.page_size,
@@ -47,12 +50,18 @@ def list_questions(
 
 
 @router.get("/questions/{id}", response_model=ForumQuestionResponse)
-def get_question(id: UUID, db: Session = Depends(get_db)):
+def get_question(
+    id: UUID,
+    db: Session = Depends(get_db),
+    optional_user: Optional[CurrentUser] = Depends(get_optional_current_user),
+):
     """Get question details (Public)."""
     question = ForumService.get_question(db, id)
     if not question:
         raise HTTPException(status_code=404, detail="Question not found")
-    return ForumService.format_question_response(db, question)
+    return ForumService.format_question_response(
+        db, question, requester_id=optional_user.id if optional_user else None
+    )
 
 
 # ==========================================

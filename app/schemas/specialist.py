@@ -38,6 +38,7 @@ class SpecialistUpdate(BaseModel):
     clinic_name: Optional[str] = Field(None, max_length=200)
     consultation_fee: Optional[float] = Field(None, ge=0)
     bio: Optional[str] = None
+    languages_spoken: Optional[List[str]] = None
     availability_status: Optional[AvailabilityStatusEnum] = None
 
     # JSON array updates

@@ -177,8 +177,9 @@ class ForumService:
         formatted: List[ForumQuestionResponse] = []
         for question in questions:
             response = ForumQuestionResponse.model_validate(question)
-            show_author = not question.is_anonymous or requester_id == question.user_id
-            if show_author:
+            is_owner = requester_id is not None and question.user_id == requester_id
+            response.is_owner = is_owner
+            if not question.is_anonymous:
                 if question.user_type == USERTYPE.PATIENT and question.user_id in patients_by_id:
                     author = patients_by_id[question.user_id]
                     response.author_name = f"{author.first_name} {author.last_name}"

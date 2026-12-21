@@ -40,6 +40,9 @@ class AppointmentResponse(AppointmentBase):
     assessment_session_id: Optional[UUID] = None
     status: AppointmentStatusEnum
     meeting_link: Optional[str] = None
+    specialist_name: Optional[str] = None
+    patient_name: Optional[str] = None
+    assessment_session_ref: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 

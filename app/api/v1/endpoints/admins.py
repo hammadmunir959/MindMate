@@ -10,9 +10,11 @@ from app.core.config import settings
 from app.db.helpers import active
 from app.models.admin import Admin
 from app.models.audit import PhiAccessLog
-from app.models.enums import USERTYPE
+from sqlalchemy import or_
+from app.models.enums import ApprovalStatusEnum, USERTYPE
 from app.models.specialist import Specialist
 from app.schemas.admin import AdminCreate, AdminUpdate, AdminResponse, SpecialistApprovalRequest
+from app.schemas.specialist import SpecialistDetailResponse
 from app.services.admin_service import AdminService
 from app.services.audit_service import AuditService
 
@@ -27,6 +29,52 @@ def create_admin(
 ) -> Any:
     """Create new admin."""
     return AdminService.create_admin(db=db, admin_in=admin_in)
+
+@router.get("/me", response_model=AdminResponse)
+def get_my_admin_profile(
+    current_admin: Admin = Depends(deps.get_current_admin),
+) -> Any:
+    """Return the authenticated admin's own profile and role (G-02)."""
+    return current_admin
+
+
+@router.get("/specialists")
+def list_specialists_for_admin(
+    *,
+    db: Session = Depends(deps.get_db),
+    current_admin: Admin = Depends(deps.get_current_admin),
+    approval_status: Optional[ApprovalStatusEnum] = None,
+    q: Optional[str] = None,
+    pagination: Pagination = Depends(get_pagination),
+) -> dict:
+    """List specialists across all approval statuses for admin review queue (G-01)."""
+    query = active(db.query(Specialist), Specialist)
+    if approval_status is not None:
+        query = query.filter(Specialist.approval_status == approval_status)
+    if q and q.strip():
+        term = f"%{q.strip()}%"
+        query = query.filter(
+            or_(
+                Specialist.first_name.ilike(term),
+                Specialist.last_name.ilike(term),
+                Specialist.email.ilike(term),
+                Specialist.city.ilike(term),
+            )
+        )
+    total = query.count()
+    rows = (
+        query.order_by(Specialist.created_at.desc())
+        .offset(pagination.offset)
+        .limit(pagination.page_size)
+        .all()
+    )
+    return {
+        "specialists": [SpecialistDetailResponse.model_validate(s).model_dump(mode="json") for s in rows],
+        "total": total,
+        "page": pagination.page,
+        "page_size": pagination.page_size,
+    }
+
 
 @router.patch("/specialists/{id}/approval")
 def update_specialist_approval(
@@ -67,9 +115,18 @@ def list_phi_audit_logs(
     db: Session = Depends(deps.get_db),
     current_admin: Admin = Depends(deps.get_current_superadmin),
     pagination: Pagination = Depends(get_pagination),
+    actor_role: Optional[USERTYPE] = None,
+    action: Optional[str] = None,
+    resource_type: Optional[str] = None,
 ) -> dict:
-    """List PHI access audit logs (SuperAdmin only; Story 21)."""
+    """List PHI access audit logs (SuperAdmin only; Story 21, G-12)."""
     query = active(db.query(PhiAccessLog), PhiAccessLog)
+    if actor_role is not None:
+        query = query.filter(PhiAccessLog.actor_role == actor_role)
+    if action and action.strip():
+        query = query.filter(PhiAccessLog.action.ilike(f"%{action.strip()}%"))
+    if resource_type and resource_type.strip():
+        query = query.filter(PhiAccessLog.resource_type == resource_type.strip())
     total = query.count()
     rows = (
         query.order_by(PhiAccessLog.created_at.desc())

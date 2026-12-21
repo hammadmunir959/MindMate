@@ -97,12 +97,17 @@ class AgentService:
                 "detected_at_turn": 0,
             }
             logger.warning("Deterministic crisis escalation triggered for session %s", session_id)
+            crisis_text = format_crisis_message()
             if existing:
                 existing.risk_hold = True
                 existing.risk_tier = effective_flag["level"]
                 events = list(existing.risk_events or [])
                 events.append(effective_flag)
                 existing.risk_events = events
+                history = list(existing.conversation_history) if isinstance(existing.conversation_history, list) else []
+                history.append({"role": "user", "content": message})
+                history.append({"role": "assistant", "content": crisis_text})
+                existing.conversation_history = history
                 db.add(existing)
                 db.commit()
             AuditService.record_phi_access(
@@ -113,7 +118,7 @@ class AgentService:
                 resource_type="assessment_session",
                 resource_id=existing.id if existing else patient.id,
             )
-            yield f"data: {json.dumps({'content': format_crisis_message(), 'escalation': effective_flag})}\n\n"
+            yield f"data: {json.dumps({'content': crisis_text, 'escalation': effective_flag, 'session_id': session_id})}\n\n"
             yield "data: [DONE]\n\n"
             return
 
@@ -148,10 +153,30 @@ class AgentService:
                 },
             }
 
+            assistant_replies: list[str] = []
             async for chunk in StreamingService.stream_events(graph, input_state, config):
+                if chunk.startswith("data: ") and not chunk.startswith("data: [DONE]"):
+                    try:
+                        parsed = json.loads(chunk[6:].strip())
+                        if isinstance(parsed, dict) and parsed.get("content"):
+                            assistant_replies.append(str(parsed["content"]))
+                        if isinstance(parsed, dict) and "session_id" not in parsed:
+                            parsed["session_id"] = session_id
+                            yield f"data: {json.dumps(parsed)}\n\n"
+                            continue
+                    except ValueError:
+                        pass
                 yield chunk
 
             try:
+                if existing:
+                    history = list(existing.conversation_history) if isinstance(existing.conversation_history, list) else []
+                    history.append({"role": "user", "content": message})
+                    for reply in assistant_replies:
+                        history.append({"role": "assistant", "content": reply})
+                    existing.conversation_history = history
+                    db.add(existing)
+                    db.commit()
                 final_state = await graph.aget_state(config)
                 if final_state and final_state.values:
                     AssessmentService.save_session_progress(

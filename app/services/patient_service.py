@@ -106,9 +106,15 @@ class PatientService:
 
     @staticmethod
     def is_patient_associated_with_specialist(db: Session, patient_id: UUID, specialist_id: UUID) -> bool:
-        """Checks if a specialist has at least one appointment with a given patient."""
+        """Checks if a specialist has at least one active appointment with a given patient."""
         from app.models.appointment import Appointment
-        return db.query(Appointment).filter(
-            Appointment.specialist_id == specialist_id,
-            Appointment.patient_id == patient_id
-        ).first() is not None
+        return (
+            active(
+                db.query(Appointment).filter(
+                    Appointment.specialist_id == specialist_id,
+                    Appointment.patient_id == patient_id,
+                ),
+                Appointment,
+            ).first()
+            is not None
+        )

@@ -12,6 +12,7 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     user_type: str
     user_id: str
+    admin_role: str | None = None
 
 
 class VerifyOtpRequest(BaseModel):

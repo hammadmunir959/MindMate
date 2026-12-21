@@ -41,6 +41,7 @@ class ForumQuestionResponse(ForumQuestionBase):
     user_id: Optional[uuid.UUID] = None # Shared if not anonymous or if requester is owner
     user_type: Optional[USERTYPE] = None
     author_name: Optional[str] = None # "Anonymous" if anonymous
+    is_owner: bool = False
     created_at: datetime
     answers: List[ForumAnswerResponse] = []
 
