@@ -1,13 +1,25 @@
-from pydantic import BaseModel, EmailStr
-from typing import Optional
+from pydantic import BaseModel, EmailStr, Field
+
 
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
     user_type: str  # patient, specialist, admin
 
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user_type: str
     user_id: str
+
+
+class VerifyOtpRequest(BaseModel):
+    email: EmailStr
+    otp: str = Field(..., min_length=4, max_length=10)
+    user_type: str  # patient, specialist
+
+
+class ResendOtpRequest(BaseModel):
+    email: EmailStr
+    user_type: str  # patient, specialist

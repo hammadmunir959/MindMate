@@ -6,12 +6,13 @@ from app.models.admin import Admin
 from app.schemas.admin import AdminCreate, AdminUpdate
 from app.core.security import get_password_hash
 from app.core.config import settings
+from app.db.helpers import active, apply_update
 from app.models.enums import AdminRoleEnum
 
 class AdminService:
     @staticmethod
     def get_admin(db: Session, admin_id: UUID) -> Admin:
-        admin = db.query(Admin).filter(Admin.id == admin_id).first()
+        admin = active(db.query(Admin).filter(Admin.id == admin_id), Admin).first()
         if not admin:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -20,8 +21,8 @@ class AdminService:
         return admin
 
     @staticmethod
-    def get_admin_by_email(db: Session, email: str) -> Admin:
-        return db.query(Admin).filter(Admin.email == email).first()
+    def get_admin_by_email(db: Session, email: str) -> Admin | None:
+        return active(db.query(Admin).filter(Admin.email == email), Admin).first()
 
     @staticmethod
     def create_admin(db: Session, admin_in: AdminCreate) -> Admin:
@@ -43,18 +44,14 @@ class AdminService:
     @staticmethod
     def update_admin(db: Session, admin_id: UUID, admin_in: AdminUpdate) -> Admin:
         admin = AdminService.get_admin(db, admin_id)
-        
-        update_data = admin_in.model_dump(exclude_unset=True)
-        for field, value in update_data.items():
-            setattr(admin, field, value)
-            
+        apply_update(admin, admin_in)
         db.commit()
         db.refresh(admin)
         return admin
         
     @staticmethod
     def list_admins(db: Session, skip: int = 0, limit: int = 100) -> list[Admin]:
-        return db.query(Admin).filter(Admin.is_deleted == False).offset(skip).limit(limit).all()
+        return active(db.query(Admin), Admin).offset(skip).limit(limit).all()
 
     @staticmethod
     def setup_superadmin(db: Session) -> Admin:

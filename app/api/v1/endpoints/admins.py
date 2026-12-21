@@ -1,9 +1,11 @@
+import hmac
 import uuid
-from typing import Any
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Any, Optional
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.v1 import deps
+from app.core.config import settings
 from app.models.admin import Admin
 from app.schemas.admin import AdminCreate, AdminUpdate, AdminResponse
 from app.services.admin_service import AdminService
@@ -55,6 +57,15 @@ def get_admins(
 def setup_superadmin(
     *,
     db: Session = Depends(deps.get_db),
+    registration_key: Optional[str] = Header(default=None, alias="X-Admin-Registration-Key"),
 ) -> Any:
-    """One-time setup for the superadmin based on env credentials."""
+    """One-time setup for the superadmin; requires ADMIN_REGISTRATION_KEY header (D21-08)."""
+    configured_key = settings.ADMIN_REGISTRATION_KEY
+    if not configured_key or not registration_key or not hmac.compare_digest(
+        registration_key, configured_key
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid or missing admin registration key.",
+        )
     return AdminService.setup_superadmin(db=db)

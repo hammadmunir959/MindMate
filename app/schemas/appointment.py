@@ -1,4 +1,6 @@
-from pydantic import BaseModel, ConfigDict
+from urllib.parse import urlparse
+
+from pydantic import BaseModel, ConfigDict, field_validator
 from datetime import datetime
 from uuid import UUID
 from typing import Optional, List
@@ -20,6 +22,16 @@ class AppointmentUpdate(BaseModel):
     scheduled_at: Optional[datetime] = None
     duration_minutes: Optional[int] = None
     meeting_link: Optional[str] = None
+
+    @field_validator("meeting_link")
+    @classmethod
+    def validate_meeting_link(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        parsed = urlparse(v)
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise ValueError("meeting_link must be a valid https:// URL")
+        return v
 
 class AppointmentResponse(AppointmentBase):
     id: UUID

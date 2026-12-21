@@ -1,98 +1,122 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy.orm import Session
+from typing import Optional
 from uuid import UUID
-from typing import List, Optional
 
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.api.v1.deps import CurrentUser, get_current_patient, get_current_user
+from app.api.v1.pagination import Pagination, get_pagination
 from app.db.session import get_db
-from app.schemas.appointment import AppointmentCreate, AppointmentUpdate, AppointmentResponse, AppointmentListResponse
-from app.services.appointment import AppointmentService
-from app.api.v1.deps import get_current_user_payload, get_current_patient
 from app.models.enums import AppointmentStatusEnum, USERTYPE
+from app.models.patient import Patient
+from app.schemas.appointment import (
+    AppointmentCreate,
+    AppointmentListResponse,
+    AppointmentResponse,
+    AppointmentUpdate,
+)
+from app.services.appointment import AppointmentService
 
 router = APIRouter()
+
 
 @router.post("/", response_model=AppointmentResponse, status_code=status.HTTP_201_CREATED)
 def create_appointment(
     appointment_in: AppointmentCreate,
     db: Session = Depends(get_db),
-    current_patient = Depends(get_current_patient)
+    current_patient: Patient = Depends(get_current_patient),
 ):
     """Create a new appointment. Only patients can book."""
-    return AppointmentService.create_appointment(db, patient_id=current_patient.id, data=appointment_in)
+    return AppointmentService.create_appointment(
+        db,
+        patient_id=current_patient.id,
+        data=appointment_in,
+    )
+
 
 @router.get("/me", response_model=AppointmentListResponse)
 def list_my_appointments(
     status: Optional[AppointmentStatusEnum] = None,
-    page: int = 1,
-    page_size: int = 20,
+    pagination: Pagination = Depends(get_pagination),
     db: Session = Depends(get_db),
-    current_user_payload = Depends(get_current_user_payload)
+    current_user: CurrentUser = Depends(get_current_user),
 ):
     """List appointments for the current user."""
-    user_id = UUID(current_user_payload["user_id"])
-    user_role = current_user_payload["user_type"]
-    
     appointments, total = AppointmentService.list_appointments(
-        db, user_id=user_id, user_role=user_role, status=status, page=page, page_size=page_size
+        db,
+        user_id=current_user.id,
+        user_role=current_user.role,
+        status=status,
+        page=pagination.page,
+        page_size=pagination.page_size,
     )
     return {"appointments": appointments, "total": total}
+
 
 @router.get("/{id}", response_model=AppointmentResponse)
 def get_appointment(
     id: UUID,
     db: Session = Depends(get_db),
-    current_user_payload = Depends(get_current_user_payload)
+    current_user: CurrentUser = Depends(get_current_user),
 ):
     """Get appointment details. Enforces ownership."""
-    user_id = UUID(current_user_payload["user_id"])
-    user_role = current_user_payload["user_type"]
-    
-    return AppointmentService.get_appointment(db, appointment_id=id, user_id=user_id, user_role=user_role)
+    return AppointmentService.get_appointment(
+        db,
+        appointment_id=id,
+        user_id=current_user.id,
+        user_role=current_user.role,
+    )
+
 
 @router.patch("/{id}", response_model=AppointmentResponse)
 def update_appointment(
     id: UUID,
     appointment_in: AppointmentUpdate,
     db: Session = Depends(get_db),
-    current_user_payload = Depends(get_current_user_payload)
+    current_user: CurrentUser = Depends(get_current_user),
 ):
     """Update appointment status or details. Enforces role-based permissions."""
-    user_id = UUID(current_user_payload["user_id"])
-    user_role = current_user_payload["user_type"]
-    
-    db_obj = AppointmentService.get_appointment(db, appointment_id=id, user_id=user_id, user_role=user_role)
-    
-    # Permission Checks
-    if user_role == USERTYPE.PATIENT:
-        # Patients can only cancel
+    db_obj = AppointmentService.get_appointment(
+        db,
+        appointment_id=id,
+        user_id=current_user.id,
+        user_role=current_user.role,
+    )
+
+    if current_user.role == USERTYPE.PATIENT:
         if appointment_in.status and appointment_in.status != AppointmentStatusEnum.CANCELLED:
-             raise HTTPException(status_code=403, detail="Patients can only cancel appointments")
-        # Patients cannot update notes or meeting link
-        if appointment_in.notes or appointment_in.meeting_link:
-            raise HTTPException(status_code=403, detail="Patients cannot update notes or meeting links")
-            
-    elif user_role == USERTYPE.SPECIALIST:
-        # Specialists can approve, complete, or cancel
-        # Specialists can update notes and meeting links
-        pass
-    
+            raise HTTPException(status_code=403, detail="Patients can only cancel appointments")
+        if (
+            appointment_in.notes
+            or appointment_in.meeting_link
+            or appointment_in.scheduled_at is not None
+            or appointment_in.duration_minutes is not None
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Patients cannot modify appointment time, duration, notes, or meeting links",
+            )
+
     return AppointmentService.update_appointment(db, db_obj=db_obj, data=appointment_in)
+
 
 @router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_appointment(
     id: UUID,
     db: Session = Depends(get_db),
-    current_user_payload = Depends(get_current_user_payload)
+    current_user: CurrentUser = Depends(get_current_user),
 ):
-    """Delete an appointment. Only Admin or Owner can delete (simplified)."""
-    user_id = UUID(current_user_payload["user_id"])
-    user_role = current_user_payload["user_type"]
-    
-    db_obj = AppointmentService.get_appointment(db, appointment_id=id, user_id=user_id, user_role=user_role)
-    
-    # Only Admin or Owner can delete
-    if user_role != USERTYPE.ADMIN.value and str(db_obj.patient_id) != str(user_id):
-         raise HTTPException(status_code=403, detail="Not enough permissions to delete this appointment")
-         
+    """Delete an appointment. Only Admin or Owner can delete."""
+    db_obj = AppointmentService.get_appointment(
+        db,
+        appointment_id=id,
+        user_id=current_user.id,
+        user_role=current_user.role,
+    )
+    if current_user.role != USERTYPE.ADMIN and db_obj.patient_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Not enough permissions to delete this appointment",
+        )
     AppointmentService.delete_appointment(db, db_obj=db_obj)
     return None

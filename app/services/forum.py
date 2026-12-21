@@ -1,5 +1,4 @@
 from sqlalchemy.orm import Session
-from sqlalchemy import func
 from uuid import UUID
 from typing import List, Optional, Tuple
 from fastapi import HTTPException, status
@@ -121,14 +120,6 @@ class ForumService:
         return db_obj
 
     @staticmethod
-    def get_answers(db: Session, question_id: UUID) -> List[ForumAnswer]:
-        """Gets all answers for a question."""
-        return db.query(ForumAnswer).filter(
-            ForumAnswer.question_id == question_id,
-            ForumAnswer.is_deleted == False
-        ).order_by(ForumAnswer.created_at.asc()).all()
-
-    @staticmethod
     def get_answer(db: Session, answer_id: UUID) -> Optional[ForumAnswer]:
         """Retrieves a single answer by ID."""
         return db.query(ForumAnswer).filter(
@@ -148,40 +139,80 @@ class ForumService:
     # ==========================================
 
     @staticmethod
-    def format_question_response(db: Session, question: ForumQuestion, requester_id: Optional[UUID] = None) -> ForumQuestionResponse:
-        """Formats the question model into a response schema, handling anonymity."""
-        response = ForumQuestionResponse.model_validate(question)
-        
-        # Determine if we should show author info
-        is_owner = requester_id == question.user_id
-        show_author = not question.is_anonymous or is_owner
-        
-        if show_author:
-            # Fetch author name
-            if question.user_type == USERTYPE.PATIENT:
-                author = db.query(Patient).filter(Patient.id == question.user_id).first()
-                if author:
-                    response.author_name = f"{author.first_name} {author.last_name}"
-            elif question.user_type == USERTYPE.SPECIALIST:
-                author = db.query(Specialist).filter(Specialist.id == question.user_id).first()
-                if author:
-                    response.author_name = f"Dr. {author.first_name} {author.last_name}"
-        else:
-            # Mask author info
-            response.user_id = None
-            response.user_type = None
-            response.author_name = "Anonymous Patient" if question.user_type == USERTYPE.PATIENT else "Anonymous Specialist"
+    def format_questions_response(
+        db: Session,
+        questions: List[ForumQuestion],
+        requester_id: Optional[UUID] = None,
+    ) -> List[ForumQuestionResponse]:
+        """Bulk-format questions and answers without N+1 queries (CQ-20)."""
+        if not questions:
+            return []
 
-        # Format answers
-        answers = []
-        for ans in question.answers:
-            if not ans.is_deleted:
+        patient_ids = {
+            q.user_id
+            for q in questions
+            if (not q.is_anonymous or requester_id == q.user_id) and q.user_type == USERTYPE.PATIENT
+        }
+        spec_ids = {
+            q.user_id
+            for q in questions
+            if (not q.is_anonymous or requester_id == q.user_id) and q.user_type == USERTYPE.SPECIALIST
+        }
+        for q in questions:
+            for ans in q.answers:
+                if not ans.is_deleted:
+                    spec_ids.add(ans.specialist_id)
+
+        patients_by_id = (
+            {p.id: p for p in db.query(Patient).filter(Patient.id.in_(patient_ids)).all()}
+            if patient_ids
+            else {}
+        )
+        specialists_by_id = (
+            {s.id: s for s in db.query(Specialist).filter(Specialist.id.in_(spec_ids)).all()}
+            if spec_ids
+            else {}
+        )
+
+        formatted: List[ForumQuestionResponse] = []
+        for question in questions:
+            response = ForumQuestionResponse.model_validate(question)
+            show_author = not question.is_anonymous or requester_id == question.user_id
+            if show_author:
+                if question.user_type == USERTYPE.PATIENT and question.user_id in patients_by_id:
+                    author = patients_by_id[question.user_id]
+                    response.author_name = f"{author.first_name} {author.last_name}"
+                elif (
+                    question.user_type == USERTYPE.SPECIALIST
+                    and question.user_id in specialists_by_id
+                ):
+                    author = specialists_by_id[question.user_id]
+                    response.author_name = f"Dr. {author.first_name} {author.last_name}"
+            else:
+                response.user_id = None
+                response.user_type = None
+                response.author_name = "Anonymous"  # D21-30: never leak author role/type
+
+            answers: List[ForumAnswerResponse] = []
+            for ans in question.answers:
+                if ans.is_deleted:
+                    continue
                 ans_resp = ForumAnswerResponse.model_validate(ans)
-                # Fetch specialist name
-                spec = db.query(Specialist).filter(Specialist.id == ans.specialist_id).first()
+                spec = specialists_by_id.get(ans.specialist_id)
                 if spec:
                     ans_resp.specialist_name = f"Dr. {spec.first_name} {spec.last_name}"
                 answers.append(ans_resp)
-        
-        response.answers = answers
-        return response
+
+            response.answers = answers
+            formatted.append(response)
+
+        return formatted
+
+    @staticmethod
+    def format_question_response(
+        db: Session,
+        question: ForumQuestion,
+        requester_id: Optional[UUID] = None,
+    ) -> ForumQuestionResponse:
+        """Formats a single question model into a response schema, handling anonymity."""
+        return ForumService.format_questions_response(db, [question], requester_id=requester_id)[0]

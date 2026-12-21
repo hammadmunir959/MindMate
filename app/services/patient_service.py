@@ -5,14 +5,16 @@ from fastapi import HTTPException, status
 
 from app.models.patient import Patient
 from app.schemas.patient import PatientCreate, PatientUpdate
-from app.core.security import get_password_hash, generate_otp
+from app.core.security import get_password_hash
+from app.db.helpers import active, apply_update
 from app.services.email import email_service
-from datetime import datetime, timezone
+from app.services.mailer import Mailer
+from app.services.otp_service import OtpService
 
 class PatientService:
     @staticmethod
     def get_patient(db: Session, patient_id: UUID) -> Patient:
-        patient = db.query(Patient).filter(Patient.id == patient_id).first()
+        patient = active(db.query(Patient).filter(Patient.id == patient_id), Patient).first()
         if not patient:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -21,11 +23,16 @@ class PatientService:
         return patient
 
     @staticmethod
-    def get_patient_by_email(db: Session, email: str) -> Patient:
-        return db.query(Patient).filter(Patient.email == email).first()
+    def get_patient_by_email(db: Session, email: str) -> Optional[Patient]:
+        return active(db.query(Patient).filter(Patient.email == email), Patient).first()
 
     @staticmethod
-    def create_patient(db: Session, patient_in: PatientCreate) -> Patient:
+    def create_patient(
+        db: Session,
+        patient_in: PatientCreate,
+        *,
+        mailer: Mailer = email_service,
+    ) -> Patient:
         # Check if email is already registered
         if PatientService.get_patient_by_email(db, patient_in.email):
             raise HTTPException(
@@ -37,43 +44,28 @@ class PatientService:
         patient_data = patient_in.model_dump(exclude={"password"})
         hashed_password = get_password_hash(patient_in.password)
         
-        # Generate verification OTP
-        otp = generate_otp()
-        
         patient = Patient(
-            **patient_data, 
+            **patient_data,
             hashed_password=hashed_password,
-            verification_otp=otp,
-            otp_created_at=datetime.now(timezone.utc)
         )
         db.add(patient)
+        OtpService.issue_and_send(patient, mailer=mailer)
         db.commit()
         db.refresh(patient)
-
-        # Send verification email
-        email_service.send_verification_otp(
-            email=patient.email,
-            name=f"{patient.first_name} {patient.last_name}",
-            otp=otp
-        )
 
         return patient
 
     @staticmethod
     def update_patient(db: Session, patient_id: UUID, patient_in: PatientUpdate) -> Patient:
         patient = PatientService.get_patient(db, patient_id)
-        
-        update_data = patient_in.model_dump(exclude_unset=True)
-        for field, value in update_data.items():
-            setattr(patient, field, value)
-            
+        apply_update(patient, patient_in)
         db.commit()
         db.refresh(patient)
         return patient
         
     @staticmethod
     def list_patients(db: Session, skip: int = 0, limit: int = 100) -> list[Patient]:
-        return db.query(Patient).filter(Patient.is_deleted == False).offset(skip).limit(limit).all()
+        return active(db.query(Patient), Patient).offset(skip).limit(limit).all()
 
     @staticmethod
     def list_assessments(
@@ -102,11 +94,11 @@ class PatientService:
         """Returns distinct patients who have at least one appointment with the given specialist."""
         from app.models.appointment import Appointment
         return (
-            db.query(Patient)
-            .join(Appointment, Appointment.patient_id == Patient.id)
-            .filter(
-                Appointment.specialist_id == specialist_id,
-                Patient.is_deleted == False
+            active(
+                db.query(Patient)
+                .join(Appointment, Appointment.patient_id == Patient.id)
+                .filter(Appointment.specialist_id == specialist_id),
+                Patient,
             )
             .distinct()
             .all()
