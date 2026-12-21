@@ -32,8 +32,8 @@ class ForumAnswer(Base, BaseModel):
 
     question_id = Column(UUID(as_uuid=True), ForeignKey("forum_questions.id"), nullable=False, index=True)
     
-    # Specialist only (Verified/Active check in service layer)
-    specialist_id = Column(UUID(as_uuid=True), nullable=False, index=True)
+    # Specialist only (FK + Verified/Active check in service layer; D21-22)
+    specialist_id = Column(UUID(as_uuid=True), ForeignKey("specialists.id"), nullable=False, index=True)
     
     content = Column(Text, nullable=False)
     
