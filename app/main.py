@@ -2,17 +2,17 @@ import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from app.core.config import settings
 from app.db.session import engine
-from app.models.base import Base
 
 # Ensure all models are imported so metadata.create_all finds them
-from app.models.admin import Admin
-from app.models.patient import Patient
-from app.models.specialist import Specialist
-from app.models.forum import ForumQuestion, ForumAnswer
-from app.models.appointment import Appointment
+from app.models.admin import Admin  # noqa: F401
+from app.models.patient import Patient  # noqa: F401
+from app.models.specialist import Specialist  # noqa: F401
+from app.models.forum import ForumQuestion, ForumAnswer  # noqa: F401
+from app.models.appointment import Appointment  # noqa: F401
 
 from app.api.v1.endpoints import specialists, patients, admins, forum, appointments, auth, agent
 
@@ -21,15 +21,8 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Create all tables in the database
-    logger.info("Creating database tables...")
-    try:
-        Base.metadata.create_all(bind=engine)
-        logger.info("Database tables verified.")
-    except Exception as e:
-        logger.error(f"Error creating tables: {e}")
+    # Schema is managed exclusively by Alembic (D21-16, D21-23).
     yield
-    # Cleanup on shutdown...
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -57,4 +50,14 @@ app.include_router(agent.router, prefix="/api/v1/agent", tags=["agent"])
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "app": settings.APP_NAME}
+    db_ok = True
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except Exception:
+        db_ok = False
+    return {
+        "status": "ok" if db_ok else "degraded",
+        "database": "ok" if db_ok else "error",
+        "app": settings.APP_NAME,
+    }
