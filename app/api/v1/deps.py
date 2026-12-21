@@ -1,17 +1,32 @@
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
-from jose import jwt, JWTError
-from sqlalchemy.orm import Session
+from dataclasses import dataclass
+from typing import Callable, Type, TypeVar
 from uuid import UUID
 
-from app.db.session import get_db
+from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
+from jose import JWTError, jwt
+from sqlalchemy.orm import Session
+
 from app.core.config import settings
+from app.db.helpers import active
+from app.db.session import get_db
+from app.models.admin import Admin
+from app.models.enums import AccountStatusEnum, AdminRoleEnum, USERTYPE
 from app.models.patient import Patient
 from app.models.specialist import Specialist
-from app.models.admin import Admin
 
-# Defines the token URL (can be customized later as we split login routes)
+T = TypeVar("T")
+
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/v1/auth/login")
+
+
+@dataclass(frozen=True)
+class CurrentUser:
+    """Typed representation of the authenticated principal from JWT (CQ-04)."""
+
+    id: UUID
+    role: USERTYPE
+
 
 def get_current_user_payload(token: str = Depends(oauth2_scheme)) -> dict:
     """Decodes JWT and returns payload."""
@@ -22,77 +37,82 @@ def get_current_user_payload(token: str = Depends(oauth2_scheme)) -> dict:
     )
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-        user_id: str = payload.get("sub")
-        user_type: str = payload.get("user_type")
+        user_id: str | None = payload.get("sub")
+        user_type: str | None = payload.get("user_type")
         if user_id is None or user_type is None:
             raise credentials_exception
     except JWTError:
         raise credentials_exception
-        
+
     return {"user_id": user_id, "user_type": user_type}
 
-def get_current_specialist(
-    payload: dict = Depends(get_current_user_payload), 
-    db: Session = Depends(get_db)
-) -> Specialist:
-    """Returns the current specialist if valid."""
-    if payload.get("user_type") != "specialist":
-        raise HTTPException(status_code=403, detail="Not authorized, require specialist role.")
-    
-    try:
-        user_id = UUID(payload.get("user_id"))
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid user ID format in token.")
-        
-    specialist = db.query(Specialist).filter(Specialist.id == user_id, Specialist.is_deleted == False).first()
-    if not specialist:
-        raise HTTPException(status_code=404, detail="Specialist not found")
-        
-    return specialist
 
-def get_current_patient(
-    payload: dict = Depends(get_current_user_payload), 
-    db: Session = Depends(get_db)
-) -> Patient:
-    """Returns the current patient if valid."""
-    if payload.get("user_type") != "patient":
-        raise HTTPException(status_code=403, detail="Not authorized, require patient role.")
-    
+def get_current_user(payload: dict = Depends(get_current_user_payload)) -> CurrentUser:
+    """Parses and validates user_id and role into a CurrentUser object (CQ-04)."""
+    try:
+        role = USERTYPE(payload.get("user_type"))
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid user role in token.",
+        )
     try:
         user_id = UUID(payload.get("user_id"))
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid user ID format in token.")
-        
-    patient = db.query(Patient).filter(Patient.id == user_id, Patient.is_deleted == False).first()
-    if not patient:
-        raise HTTPException(status_code=404, detail="Patient not found")
-        
-    return patient
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid user ID format in token.",
+        )
+    return CurrentUser(id=user_id, role=role)
 
-def get_current_admin(
-    payload: dict = Depends(get_current_user_payload), 
-    db: Session = Depends(get_db)
-) -> Admin:
-    """Returns the current admin if valid."""
-    if payload.get("user_type") != "admin":
-        raise HTTPException(status_code=403, detail="Not authorized, require admin role.")
-    
-    try:
-        user_id = UUID(payload.get("user_id"))
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid user ID format in token.")
-        
-    admin = db.query(Admin).filter(Admin.id == user_id, Admin.is_deleted == False).first()
-    if not admin:
-        raise HTTPException(status_code=404, detail="Admin not found")
-        
-    return admin
+
+def is_account_enabled(user: object) -> bool:
+    """Single source of truth for whether a non-deleted account can act (D-22, D21-04)."""
+    if hasattr(user, "is_active") and not getattr(user, "is_active"):
+        return False
+    status_val = getattr(user, "account_status", None) or getattr(user, "status", None)
+    if status_val is not None and status_val != AccountStatusEnum.ACTIVE:
+        return False
+    return True
+
+
+def _current(model: Type[T], required_role: USERTYPE, label: str) -> Callable[..., T]:
+    """Factory for role-guarded current-user dependencies (CQ-03)."""
+
+    def _dependency(
+        current_user: CurrentUser = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> T:
+        if current_user.role != required_role:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Not authorized, require {label.lower()} role.",
+            )
+        user = active(db.query(model).filter(model.id == current_user.id), model).first()
+        if not user:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{label} not found")
+        if not is_account_enabled(user):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"{label} account is inactive or suspended.",
+            )
+        return user
+
+    return _dependency
+
+
+get_current_specialist = _current(Specialist, USERTYPE.SPECIALIST, "Specialist")
+get_current_patient = _current(Patient, USERTYPE.PATIENT, "Patient")
+get_current_admin = _current(Admin, USERTYPE.ADMIN, "Admin")
+
 
 def get_current_superadmin(
     current_admin: Admin = Depends(get_current_admin),
 ) -> Admin:
     """Returns the current admin if they are a super admin."""
-    from app.models.enums import AdminRoleEnum
     if current_admin.role != AdminRoleEnum.SUPER_ADMIN:
-        raise HTTPException(status_code=403, detail="Not authorized, require super admin role.")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized, require super admin role.",
+        )
     return current_admin

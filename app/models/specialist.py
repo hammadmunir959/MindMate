@@ -1,5 +1,4 @@
 from sqlalchemy import Column, String, Boolean, Enum, JSON, Integer, Numeric, Text, DateTime
-from datetime import datetime
 from .base import Base, BaseModel
 from .enums import USERTYPE, GenderEnum, SpecialistTypeEnum, AvailabilityStatusEnum, ApprovalStatusEnum, AccountStatusEnum
 
@@ -49,3 +48,23 @@ class Specialist(Base, BaseModel):
     specialties_in_mental_health = Column(JSON, nullable=True)
     therapy_methods = Column(JSON, nullable=True)
     documents = Column(JSON, nullable=True) # URL of document
+
+    @classmethod
+    def publicly_available_criteria(cls) -> tuple:
+        """Single source of truth for 'approved, verified, active, non-deleted specialist' (CQ-02)."""
+        return (
+            cls.is_deleted == False,  # noqa: E712
+            cls.is_verified == True,  # noqa: E712
+            cls.approval_status == ApprovalStatusEnum.APPROVED,
+            cls.account_status == AccountStatusEnum.ACTIVE,
+        )
+
+    @property
+    def is_publicly_available(self) -> bool:
+        """Instance-level check matching publicly_available_criteria() (CQ-02)."""
+        return (
+            not self.is_deleted
+            and bool(self.is_verified)
+            and self.approval_status == ApprovalStatusEnum.APPROVED
+            and self.account_status == AccountStatusEnum.ACTIVE
+        )
