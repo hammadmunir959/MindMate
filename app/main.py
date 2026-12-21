@@ -5,14 +5,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.core.config import settings
+from app.core.middleware import RateLimitMiddleware, SecurityHeadersMiddleware
 from app.db.session import engine
 
-# Ensure all models are imported so metadata.create_all finds them
+# Ensure all models are imported for SQLAlchemy metadata registration
 from app.models.admin import Admin  # noqa: F401
 from app.models.patient import Patient  # noqa: F401
 from app.models.specialist import Specialist  # noqa: F401
 from app.models.forum import ForumQuestion, ForumAnswer  # noqa: F401
 from app.models.appointment import Appointment  # noqa: F401
+from app.models.consent import PatientConsent  # noqa: F401
+from app.models.audit import PhiAccessLog  # noqa: F401
 
 from app.api.v1.endpoints import specialists, patients, admins, forum, appointments, auth, agent
 
@@ -38,6 +41,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RateLimitMiddleware)
 
 # Include routers
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["authentication"])
